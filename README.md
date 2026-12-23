@@ -12,7 +12,7 @@
 ## Как это выглядит на Fedora
 
 <p align="center">
-  <img src="./screenshots/Screen_01.png" alt="Приложение Deep Text Digger в Fedora Linux" width="700">
+  <img src="./screenshots/Screen_01.png" alt="Приложение Deep Text Digger в Fedora Linux" width="920">
 </p>
 
 
