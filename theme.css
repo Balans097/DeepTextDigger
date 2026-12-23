@@ -1,0 +1,230 @@
+/* ==========================================================================
+   theme.css — ШАБЛОН темы оформления Deep Text Digger.
+   Цвета записаны в двойных фигурных скобках (имя или имя@прозрачность_%);
+   themes.nim подставляет в них палитру выбранной темы. Весь текст — цвет fg
+   (чёрный на светлых темах, белый на тёмной); неактивные элементы — fgDim.
+   ========================================================================== */
+
+window { background: {{bg}}; }
+label, text, entry, button, modelbutton, menubar item, dropdown, checkbutton { color: {{fg}}; }
+
+/* ---------- «стекло» ---------- */
+.glass {
+  background: {{surface@78}};
+  border: 1px solid {{surface}};
+  border-radius: 2px;
+  box-shadow: 0 12px 40px {{accent@12}};
+}
+.clip { border-radius: 2px; }
+.accent-line {
+  min-height: 4px;
+  background-image: linear-gradient(90deg, {{accent}}, {{accent2}}, {{accent3}});
+}
+.accent-warm { background-image: linear-gradient(90deg, {{warm1}}, {{warm2}}, {{warm3}}); }
+.accent-cool { background-image: linear-gradient(90deg, {{accent3}}, {{accent2}}, {{accent}}); }
+
+/* ---------- полосы на всю ширину ---------- */
+.menu-strip, .tool-strip, .status-strip {
+  background: {{surface@88}};
+  border-radius: 0;
+}
+.menu-strip { border-bottom: 1px solid {{accent@20}}; padding: 0 4px; }
+.tool-strip { border-bottom: 1px solid {{accent@20}}; padding: 3px 6px; }
+.status-strip { border-top: 1px solid {{accent@20}}; padding: 5px 12px; }
+.status-strip label { font-size: 13px; }
+.status-main { font-weight: 700; }
+.status-hint { font-size: 13px; }
+
+menubar { background: transparent; }
+menubar item { border-radius: 2px; padding: 2px 10px; margin: 2px 0; min-height: 0; transition: all 220ms ease; }
+menubar item:hover, menubar item:checked { background: {{menuHover}}; }
+popover > contents {
+  background: {{surface}};
+  border: 1px solid {{accent@28}};
+  border-radius: 2px;
+  box-shadow: 0 14px 38px {{accent@20}};
+  padding: 4px;
+}
+popover modelbutton { border-radius: 2px; padding: 6px 14px; transition: background 180ms ease; }
+popover modelbutton:hover { background: {{popHover}}; }
+popover separator { background: {{accent@18}}; }
+
+/* ---------- панель инструментов ---------- */
+.tool-btn {
+  background: transparent; border: 1px solid transparent; border-radius: 2px;
+  box-shadow: none; padding: 3px 6px; min-height: 0; transition: all 200ms ease;
+}
+.tool-btn:hover { background: {{tint}}; border-color: {{accent@30}}; }
+.tool-btn:checked {
+  background-image: linear-gradient(135deg, {{selA}}, {{selB}});
+  border-color: {{accent@45}};
+}
+.mode-btn { background: {{surface@70}}; border: 1px solid {{accent@30}}; }
+.mode-btn:checked { border-color: {{accent@70}}; }
+.mode-btn:checked label { font-weight: 700; }
+.tool-strip separator { background: {{accent@28}}; min-width: 1px; margin: 4px 6px; }
+
+/* ---------- содержимое выдвижных панелей ---------- */
+.panel-inner { padding: 14px 16px 18px 16px; }
+.section-title {
+  font-size: 12px; font-weight: 800; letter-spacing: 1px;
+  padding-top: 8px; border-top: 1px solid {{accent@18}};
+}
+.panel-inner > .section-title:first-child { border-top: none; padding-top: 0; }
+.form-caption { font-size: 12px; font-weight: 700; color: {{fg}}; }
+.hint-label, .side-hint { font-size: 12px; color: {{fg}}; }
+.info-value { font-size: 14px; }
+.empty-hint { font-size: 14px; color: {{fg}}; }
+
+entry, spinbutton {
+  background: {{surface}};
+  border: 1px solid {{accent@35}};
+  border-radius: 2px; box-shadow: none; min-height: 28px;
+}
+entry:focus-within, spinbutton:focus-within { border-color: {{accent}}; box-shadow: 0 0 0 2px {{accent@18}}; }
+.query-entry { font-size: 15px; min-height: 34px; }
+dropdown > button {
+  background: {{surface}}; border: 1px solid {{accent@35}};
+  border-radius: 2px; box-shadow: none; min-height: 28px;
+}
+dropdown > button:hover { background: {{tint}}; }
+checkbutton { padding: 2px 0; }
+checkbutton check { border-radius: 2px; border: 1px solid {{accent@55}}; background: {{surface}}; }
+checkbutton check:checked { background-image: linear-gradient(135deg, {{accent2}}, {{accent3}}); border-color: {{accent}}; color: {{fg}}; }
+
+.primary-btn {
+  background-image: linear-gradient(135deg, {{selA}}, {{selB}});
+  border: 1px solid {{accent@55}}; border-radius: 2px;
+  box-shadow: none; padding: 8px 14px; transition: all 200ms ease;
+}
+.primary-btn label { font-weight: 700; }
+.primary-btn:hover { background-image: linear-gradient(135deg, {{selA}}, {{selB}}); }
+.nav-btn {
+  background: transparent; border: 1px solid transparent; box-shadow: none;
+  border-radius: 2px; padding: 7px 12px; transition: all 220ms ease;
+}
+.nav-btn label { font-weight: 600; }
+.nav-btn:hover { background: {{tint}}; border-color: {{accent@25}}; }
+.chip-btn {
+  background: {{surface@85}}; border: 1px solid {{accent@30}};
+  border-radius: 2px; box-shadow: none; padding: 3px 9px; min-height: 0; transition: all 180ms ease;
+}
+.chip-btn:hover { background: {{tint}}; border-color: {{accent@55}}; }
+
+.folder-list { background: transparent; }
+.folder-list row { background: transparent; }
+.folder-row { padding: 4px 6px; border-bottom: 1px solid {{accent@12}}; }
+.folder-name { font-size: 13px; }
+.index-progress trough { min-height: 8px; background: {{tint}}; border-radius: 2px; border: none; }
+.index-progress progress { margin: 0; min-width: 0; min-height: 8px; background-image: linear-gradient(90deg, {{accent}}, {{accent2}}, {{accent3}}); border-radius: 2px; border: none; }
+
+/* ---------- панель результатов ---------- */
+.results-head { padding: 10px 14px 6px 14px; }
+.results-summary { font-weight: 700; }
+.suggest-btn {
+  margin: 0 12px 6px 12px; padding: 4px 10px; background: {{suggest}};
+  border: 1px solid {{warm1@70}}; border-radius: 2px; box-shadow: none;
+}
+.suggest-btn:hover { background: {{tint}}; }
+.results-list { background: transparent; }
+.results-list row { background: transparent; border-bottom: 1px solid {{accent@14}}; transition: background 160ms ease; }
+.results-list row:hover { background: {{tint}}; }
+.results-list row:selected { background-image: linear-gradient(135deg, {{selA}}, {{selB}}); }
+.results-list row:selected label { color: {{fg}}; }
+.result-row { padding: 9px 14px 9px 14px; }
+.ext-badge {
+  font-size: 10px; font-weight: 800; letter-spacing: 0.5px; padding: 1px 6px;
+  background: {{selA}}; border-radius: 2px;
+}
+.result-title { font-weight: 700; font-size: 14px; }
+.result-pct { font-size: 12px; font-weight: 700; padding: 0 5px; background: {{menuHover}}; border-radius: 2px; }
+.result-path { font-size: 11px; color: {{fg}}; }
+.result-snippet { font-size: 13px; }
+.result-meta { font-size: 11px; color: {{fg}}; }
+.more-btn { margin: 10px 14px; padding: 7px; background: {{surface}}; border: 1px solid {{accent@40}}; border-radius: 2px; box-shadow: none; }
+.more-btn:hover { background: {{tint}}; }
+
+/* ---------- центр ---------- */
+.viewer-head { padding: 12px 20px 10px 20px; border-bottom: 1px solid {{accent@20}}; }
+.viewer-title { font-size: 18px; font-weight: 800; }
+.viewer-path { font-size: 12px; color: {{fg}}; }
+.viewer-meta { font-size: 12px; color: {{fg}}; }
+.hit-label { font-weight: 700; padding: 0 10px; }
+.doc-view, .doc-view text { background: transparent; color: {{fg}}; font-size: 14pt; caret-color: {{accent}}; }
+.doc-view text selection, .doc-view selection { background: {{selA}}; color: {{fg}}; }
+.log-view, .log-view text { background: transparent; color: {{fg}}; font-size: 11pt; }
+.page-caption {
+  font-size: 12px; font-weight: 700; letter-spacing: 1px; padding: 10px 20px;
+  border-bottom: 1px solid {{accent@20}};
+}
+.tiles { padding: 16px 16px 6px 16px; }
+.stat-card {
+  background: {{surface@90}}; border: 1px solid {{accent2@45}};
+  border-radius: 2px; padding: 10px 14px;
+}
+.stat-value { font-size: 30px; font-weight: 800; }
+.stat-name { font-size: 12px; }
+.welcome-inner { padding: 30px; }
+.welcome-title { font-size: 40px; font-weight: 800; letter-spacing: 2px; }
+.welcome-sub { font-size: 16px; padding-bottom: 14px; }
+.welcome-step { font-size: 15px; padding: 3px 0; }
+.welcome-stats { font-size: 14px; font-weight: 700; padding-top: 14px; }
+
+scrollbar { background: transparent; }
+scrollbar slider { background-image: linear-gradient(180deg, {{accent2}}, {{accent3}}); border-radius: 2px; min-width: 8px; min-height: 8px; }
+
+/* ---------- диалоги, тост, подсказки ---------- */
+dialog button, messagedialog button, window.dialog button, window.alert button {
+  background: {{surface}}; border: 1px solid {{accent@35}}; border-radius: 2px;
+  box-shadow: none; padding: 5px 18px;
+}
+dialog button:hover, messagedialog button:hover, window.dialog button:hover, window.alert button:hover { background: {{tint}}; }
+.toast {
+  background: {{surface}}; border: 1px solid {{accent@55}}; border-radius: 2px;
+  padding: 10px 24px; box-shadow: 0 12px 34px {{accent@28}};
+}
+.toast label { font-weight: 700; }
+tooltip, tooltip.background {
+  background: {{surface}}; border: 1px solid {{accent@40}}; border-radius: 2px;
+  box-shadow: 0 8px 22px {{accent@20}};
+}
+tooltip label { color: {{fg}}; }
+
+/* ---------- общий цвет текста и неактивные элементы ---------- */
+window, window.background, popover, popover label, dialog label, window.dialog label { color: {{fg}}; }
+placeholder, text placeholder { color: {{fgDim}}; opacity: 1; }
+button:disabled, button:disabled label, entry:disabled, spinbutton:disabled,
+dropdown:disabled, checkbutton:disabled, checkbutton:disabled label,
+modelbutton:disabled, modelbutton:disabled label, label:disabled { color: {{fgDim}}; opacity: 1; }
+selection { background: {{selA}}; color: {{fg}}; }
+.dim-label { color: {{fgDim}}; }
+
+/* ---------- строка состояния: сегменты ---------- */
+.status-seg { padding: 0 12px; border-left: 1px solid {{accent@30}}; font-size: 13px; }
+.status-hint { padding-left: 12px; }
+.status-progress trough { min-height: 6px; min-width: 110px; background: {{tint}}; border-radius: 2px; border: none; }
+.status-progress progress { margin: 0; min-width: 0; min-height: 6px; background-image: linear-gradient(90deg, {{accent}}, {{accent2}}, {{accent3}}); border-radius: 2px; border: none; }
+
+/* ---------- типы файлов одной строкой ---------- */
+.type-label { font-size: 13px; }
+
+/* ---------- окно «О программе» ---------- */
+window.about-window { background: {{bg}}; }
+.about-box { padding: 0 34px 26px 34px; }
+.about-title { font-size: 30px; font-weight: 800; letter-spacing: 2px; }
+.about-version { font-size: 13px; }
+.about-text { font-size: 14px; }
+.about-orn { font-size: 18px; color: {{accent}}; letter-spacing: 8px; }
+.about-dedication {
+  font-family: "Playfair Display", "Georgia", "DejaVu Serif", serif;
+  font-style: italic; font-size: 21px; font-weight: 600;
+}
+.about-credits { font-size: 12px; }
+.about-card {
+  background: {{surface@78}}; border: 1px solid {{accent@35}}; border-radius: 2px;
+  padding: 16px 20px; box-shadow: 0 10px 30px {{accent@18}};
+}
+
+/* ---------- контекстные меню ---------- */
+popover.menu modelbutton { min-height: 28px; }
+popover.menu check, popover.menu radio { border-color: {{accent}}; }
