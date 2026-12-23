@@ -39,11 +39,68 @@ proc gbool*(b: bool): gboolean =
   if b: 1 else: 0
 
 
+# ============================================================================
+# Тема «Базовая GTK4»
+# ============================================================================
+
+var plainMode* = false   ## TRUE — выбрана тема без CSS; назначает gui.nim
+
+const
+  plainGaps: array[13, tuple[cls: string, x, y: int]] = [
+    ## Без theme.css пропадают внутренние отступы и текст прилипает к краям.
+    ## Здесь они заменены обычными полями виджетов (x — по бокам, y — сверху
+    ## и снизу). Только для классов, которым код сам полей не задаёт.
+    ("panel-inner", 12, 12), ("results-head", 10, 6), ("result-row", 10, 6),
+    ("folder-row", 4, 2), ("viewer-head", 12, 8), ("page-caption", 12, 6),
+    ("tiles", 12, 8), ("status-strip", 8, 4), ("status-seg", 8, 0),
+    ("welcome-inner", 24, 24), ("about-box", 24, 18), ("tool-strip", 4, 3),
+    ("suggest-btn", 10, 4)]
+
+  symbolicIcons: array[15, tuple[own, stock: string]] = [
+    ## Цветная иконка проекта -> штатная символьная иконка GTK.
+    ("folderadd", "folder-new-symbolic"), ("refresh", "view-refresh-symbolic"),
+    ("stop", "process-stop-symbolic"), ("open", "document-open-symbolic"),
+    ("folder", "folder-symbolic"), ("copy", "edit-copy-symbolic"),
+    ("prev", "go-previous-symbolic"), ("next", "go-next-symbolic"),
+    ("search", "system-search-symbolic"), ("index", "drive-harddisk-symbolic"),
+    ("settings", "preferences-system-symbolic"), ("reset", "edit-clear-symbolic"),
+    ("save", "document-save-symbolic"), ("trash", "user-trash-symbolic"),
+    ("rebuild", "emblem-synchronizing-symbolic")]
+
+
+proc plainDecor(w: GtkWidget) =
+  ## Привести один виджет в соответствие с plainMode. Повторные вызовы
+  ## безвредны. Штатные классы GTK («frame», «osd») вешаются только в базовой
+  ## теме и снимаются при возврате к цветной.
+  for g in plainGaps:
+    if toBool(gtk_widget_has_css_class(w, cstring(g.cls))):
+      gtk_widget_set_margin_start(w, cint(if plainMode: g.x else: 0))
+      gtk_widget_set_margin_end(w, cint(if plainMode: g.x else: 0))
+      gtk_widget_set_margin_top(w, cint(if plainMode: g.y else: 0))
+      gtk_widget_set_margin_bottom(w, cint(if plainMode: g.y else: 0))
+  for (own, std) in [("glass", "frame"), ("toast", "osd")]:
+    if toBool(gtk_widget_has_css_class(w, cstring(own))):
+      if plainMode:
+        gtk_widget_add_css_class(w, cstring(std))
+      else:
+        gtk_widget_remove_css_class(w, cstring(std))
+  if toBool(gtk_widget_has_css_class(w, "toast")):
+    let child = gtk_widget_get_first_child(w)
+    if child != nil:
+      let m = cint(if plainMode: 10 else: 0)
+      gtk_widget_set_margin_start(child, m)
+      gtk_widget_set_margin_end(child, m)
+      gtk_widget_set_margin_top(child, m)
+      gtk_widget_set_margin_bottom(child, m)
+
+
 proc css*(w: GtkWidget, classes: string) =
   ## Добавить виджету сразу несколько CSS-классов, разделённых пробелом:
   ## css(box, "glass clip").
   for cls in splitWhitespace(classes):
     gtk_widget_add_css_class(w, cstring(cls))
+  if plainMode:
+    plainDecor(w)
 
 
 proc vbox*(spacing = 0, classes = ""): GtkBox =
@@ -121,21 +178,53 @@ proc findIcon(name: string): string =
   result = ""
 
 
-proc iconImage*(name: string, size = 24): GtkWidget =
-  ## Цветная иконка из icons/<name>.svg размером size x size px. SVG
-  ## перерисовывается в нужном размере, поэтому остаётся чёткой. Нет файла —
-  ## виден значок «картинка не найдена».
+proc setIcon(img: GtkWidget, name: string, size: int) =
+  ## Заполнить GtkImage: в базовой теме — штатная символьная иконка, иначе
+  ## цветная из icons/<name>.svg размером size x size px. SVG растрируется в
+  ## нужном размере, поэтому остаётся чёткой. Нет файла — виден значок
+  ## «картинка не найдена». Логотип программы остаётся своим в любой теме.
+  if plainMode:
+    for (own, stock) in symbolicIcons:
+      if own == name:
+        gtk_image_set_from_icon_name(img, cstring(stock))
+        gtk_image_set_pixel_size(img, 16)
+        return
   let path = findIcon(name)
   if len(path) == 0:
-    return gtk_image_new_from_icon_name("image-missing")
+    gtk_image_set_from_icon_name(img, "image-missing")
+    return
   let pixbuf = gdk_pixbuf_new_from_file_at_size(cstring(path), cint(size), cint(size), nil)
   if pixbuf == nil:
-    return gtk_image_new_from_file(cstring(path))
+    gtk_image_set_from_icon_name(img, "image-missing")
+    return
   let texture = gdk_texture_new_for_pixbuf(pixbuf)
-  result = gtk_image_new_from_paintable(texture)
-  gtk_image_set_pixel_size(result, cint(size))
+  gtk_image_set_from_paintable(img, cast[GdkPaintable](texture))
+  gtk_image_set_pixel_size(img, cint(size))
   g_object_unref(texture)
   g_object_unref(pixbuf)
+
+
+proc iconImage*(name: string, size = 24): GtkWidget =
+  ## Иконка программы. Имя и размер запоминаются в самом виджете, чтобы смена
+  ## темы могла перерисовать её на месте.
+  result = gtk_image_new_from_icon_name("image-missing")
+  g_object_set_data_full(result, "dtd-icon", g_strdup(cstring(name)), cast[pointer](g_free))
+  g_object_set_data(result, "dtd-icon-size", cast[gpointer](size))
+  setIcon(result, name, size)
+
+
+proc refreshPlain*(root: GtkWidget) =
+  ## Обойти дерево виджетов после смены темы или пересборки окна.
+  if root == nil:
+    return
+  plainDecor(root)
+  let name = g_object_get_data(root, "dtd-icon")
+  if name != nil:
+    setIcon(root, $cast[cstring](name), cast[int](g_object_get_data(root, "dtd-icon-size")))
+  var child = gtk_widget_get_first_child(root)
+  while child != nil:
+    refreshPlain(child)
+    child = gtk_widget_get_next_sibling(child)
 
 
 # ============================================================================

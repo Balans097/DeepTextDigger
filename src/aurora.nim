@@ -26,7 +26,10 @@ const blobs: array[5, Blob] = [
   (0.27, 0.13, 3.2, 5.0, 0.35, 0.45, 1.00)]   # индиго
 
 
-var animTime: int64     ## кадровое время часов GTK, микросекунды
+var
+  animTime: int64        ## кадровое время часов GTK, микросекунды
+  auroraArea: GtkWidget  ## текущий виджет фона (nil при auroraEnabled = false)
+  tickId: guint          ## id покадрового обработчика; 0 — анимация стоит
 
 
 proc drawAurora(area: GtkWidget, cr: cairo_t, w, h: cint, data: gpointer) {.cdecl.} =
@@ -62,6 +65,23 @@ proc onAuroraTick(w: GtkWidget, clock: pointer, data: gpointer): gboolean {.cdec
   result = TRUE
 
 
+proc syncAurora*() =
+  ## Базовая тема: фон не рисуется и покадровый обработчик снимается (окно
+  ## перестаёт перерисовываться каждый кадр). Цветная тема — всё обратно.
+  ## Сам виджет остаётся видимым: по нему GtkOverlay считает свой размер.
+  if auroraArea == nil:
+    return
+  if uikit.plainMode:
+    if tickId != 0:
+      gtk_widget_remove_tick_callback(auroraArea, tickId)
+      tickId = 0
+    gtk_widget_set_opacity(auroraArea, 0.0)
+  else:
+    if tickId == 0:
+      tickId = gtk_widget_add_tick_callback(auroraArea, cast[pointer](onAuroraTick), nil, nil)
+    gtk_widget_set_opacity(auroraArea, 1.0)
+
+
 proc buildAuroraBackground*(): GtkWidget =
   ## Вернуть виджет-фон. При auroraEnabled = false — пустой контейнер
   ## (фон тогда берётся из CSS: window { background }).
@@ -69,7 +89,9 @@ proc buildAuroraBackground*(): GtkWidget =
     let area = gtk_drawing_area_new()
     expand(area)
     gtk_drawing_area_set_draw_func(area, cast[pointer](drawAurora), nil, nil)
-    discard gtk_widget_add_tick_callback(area, cast[pointer](onAuroraTick), nil, nil)
+    auroraArea = area
+    tickId = 0               # прежний виджет (до пересборки) уносит свой обработчик сам
+    syncAurora()
     result = area
   else:
     let plain = vbox(0)

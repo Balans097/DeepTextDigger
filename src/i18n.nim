@@ -15,7 +15,7 @@ type
     langRu, langEn
 
 
-const translations: array[235, tuple[key, ru, en: string]] = [
+const translations: array[236, tuple[key, ru, en: string]] = [
   ("app.title",
    "Deep Text Digger — поиск по книгам",
    "Deep Text Digger — book search"),
@@ -85,6 +85,9 @@ const translations: array[235, tuple[key, ru, en: string]] = [
   ("theme.night",
    "Полночь",
    "Midnight"),
+  ("theme.system",
+   "Базовая GTK4",
+   "Plain GTK4"),
   ("status.theme",
    "Тема оформления",
    "Theme"),

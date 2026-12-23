@@ -203,13 +203,33 @@ proc humanSize*(bytes: int64): string =
 
 
 proc parseDateInput*(s: string): string =
-  ## Разбор даты из поля формы: оставляет цифры; допустимы 4, 6 или 8 цифр
-  ## (ГГГГ, ГГГГММ, ГГГГММДД). Иначе "" — условие не задано.
-  var digits = ""
-  for ch in s:
+  ## Разбор даты из поля формы -> ГГГГ, ГГГГММ или ГГГГММДД; "" — условие не
+  ## задано. Понимает «2024», «2024-05-01», «20240501», а также неполные
+  ## месяц и день («2024-5-1») и порядок «1.5.2024»: без дополнения нулями
+  ## такой ввод давал бы другую дату.
+  var parts: seq[string] = @[]
+  var digits, cur = ""
+  for ch in s & " ":
     if ch in {'0' .. '9'}:
+      add(cur, ch)
       add(digits, ch)
-  if len(digits) in [4, 6, 8]:
+    elif len(cur) > 0:
+      add(parts, cur)
+      cur = ""
+
+  proc two(x: string): string =
+    if len(x) == 1: "0" & x else: x
+
+  let n = len(parts)
+  if n in [2, 3] and len(parts[0]) == 4 and len(parts[1]) <= 2 and len(parts[n - 1]) <= 2:
+    result = parts[0] & two(parts[1])                 # год-месяц[-день]
+    if n == 3:
+      add(result, two(parts[2]))
+  elif n in [2, 3] and len(parts[n - 1]) == 4 and len(parts[0]) <= 2 and len(parts[n - 2]) <= 2:
+    result = parts[n - 1] & two(parts[n - 2])         # [день.]месяц.год
+    if n == 3:
+      add(result, two(parts[0]))
+  elif len(digits) in [4, 6, 8]:
     result = digits
   elif len(digits) > 8:
     result = digits[0 .. 7]

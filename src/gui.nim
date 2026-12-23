@@ -318,6 +318,7 @@ proc rebuildUi() =
             of mdIndex: "index"
             of mdSettings: "settings"))
   refreshAfterBuild()
+  refreshPlain(gtk_window_get_child(state.window))
   setStatus(tr("status.ready"))
 
 
@@ -336,18 +337,36 @@ proc applyColorScheme(dark: bool) =
     g_object_set(settings, "gtk-application-prefer-dark-theme", cint(ord(dark)), nil)
 
 
+proc resetColorScheme() =
+  ## Базовая тема не навязывает светлую или тёмную схему: свойства GTK
+  ## возвращаются к тому, что настроено в системе.
+  let settings = gtk_settings_get_default()
+  if gtk_get_major_version() == 4 and gtk_get_minor_version() >= 20:
+    gtk_settings_reset_property(settings, "gtk-interface-color-scheme")
+  else:
+    gtk_settings_reset_property(settings, "gtk-application-prefer-dark-theme")
+
+
 proc applyTheme(id: string) =
   ## Применить тему «на лету»: заново собрать CSS, обновить подсветку слов
   ## в документе; фон «северное сияние» читает палитру сам, на каждом кадре.
   let pal = findTheme(id)
   activePalette = pal
   state.settings.theme = pal.id
-  let cssText = renderCss(appCSS, pal)
+  # В базовой теме CSS пустой — остаётся только штатное оформление GTK.
+  let cssText = if pal.plain: "" else: renderCss(appCSS, pal)
   when GTK_CHECK_VERSION(4, 12, 0):
     gtk_css_provider_load_from_string(themeProvider, cstring(cssText))
   else:
     gtk_css_provider_load_from_data(themeProvider, cstring(cssText), gssize(-1))
-  applyColorScheme(pal.dark)
+  if pal.plain:
+    resetColorScheme()
+  else:
+    applyColorScheme(pal.dark)
+  plainMode = pal.plain
+  syncAurora()
+  if state.window != nil:
+    refreshPlain(gtk_window_get_child(state.window))
   applyViewerTheme(pal)
 
 
@@ -374,7 +393,9 @@ proc onActivate(app: GtkApplication, d: gpointer) {.cdecl.} =
   gtk_style_context_add_provider_for_display(gdk_display_get_default(), themeProvider,
                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION)
   activePalette = findTheme(state.settings.theme)
-  applyColorScheme(activePalette.dark)
+  plainMode = activePalette.plain      # до сборки виджетов: иконки и поля сразу верные
+  if not activePalette.plain:
+    applyColorScheme(activePalette.dark)
   onApplyTheme = applyTheme
   state.app = app
   registerActions(app)

@@ -21,6 +21,7 @@ type
   Palette* = object
     id*, nameKey*: string
     dark*: bool
+    plain*: bool                         ## чистый GTK4: без CSS, фона и цветных иконок
     bg*, surface*: string                ## фон окна; белое «стекло», поля ввода
     accent*, accent2*, accent3*: string  ## акцент: рамки, фокус, полоса-градиент
     warm1*, warm2*, warm3*: string       ## «тёплая» полоса
@@ -132,7 +133,13 @@ let allThemes*: seq[Palette] = @[
     aurBase: (0.07, 0.08, 0.11),
     aur: [(0.30, 0.25, 0.80), (0.10, 0.45, 0.80), (0.10, 0.60, 0.60),
           (0.55, 0.20, 0.60), (0.20, 0.30, 0.75)],
-    aurAlpha: 0.30)]
+    aurAlpha: 0.30),
+  # «Базовая GTK4»: theme.css не загружается вовсе, виджеты выглядят так, как
+  # их рисует сам GTK. Из палитры используются только цвета маркера найденных
+  # слов (это теги текста, а не CSS; без них вхождения не было бы видно).
+  Palette(
+    id: "system", nameKey: "theme.system", dark: false, plain: true,
+    hitBg: "#ffe066", hitCur: "#ffa94d")]
 
 
 var activePalette*: Palette = allThemes[0]
