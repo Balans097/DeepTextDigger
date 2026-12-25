@@ -16,6 +16,11 @@
 </p>
 
 
+<p align="center">
+  <img src="./screenshots/Screen_03.png" alt="Приложение Deep Text Digger в Fedora Linux" width="920">
+</p>
+
+
 ## Сборка и установка
 
 ```
