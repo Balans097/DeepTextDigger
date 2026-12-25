@@ -25,6 +25,7 @@ var
   finishedRunId: int                  ## номер последней задачи индексации, итог которой уже показан
   pendingConfirm: proc() = nil
   pendingForget: seq[string]          ## папки, убранные во время индексации
+  logHistory:   seq[LogEvent]         ## весь журнал сеанса: переживает смену языка
 
 
 # ============================================================================
@@ -203,7 +204,7 @@ proc doSearch() =
   state.selected = -1
   state.docPath = ""
   state.docHits = @[]
-  state.words = parseQueryWords(req.text, req.mode == smFuzzy, req.mode == smPhrase,
+  state.words = parseQueryWords(stripMarks(req.text), req.mode == smFuzzy, req.mode == smPhrase,
                                 req.mode == smNear)
   if len(oc.error) > 0:
     setSummary(tr("res.none"))
@@ -566,8 +567,12 @@ proc formatLog(ev: LogEvent): string =
     result = tr("log.missingDir") & " " & ev.a
   of lkFileFailed:
     result = tr("log.failed") & " " & ev.a & " — " & ev.b
+  of lkAdded:
+    result = tr("log.added") & " " & ev.a
+  of lkUpdated:
+    result = tr("log.updated") & " " & ev.a
   of lkRemoved:
-    result = tr("log.removed") & " " & $ev.n
+    result = tr("log.removed") & " " & ev.a
   of lkCancelled:
     result = tr("log.cancelled")
   of lkError:
@@ -589,11 +594,73 @@ proc formatLog(ev: LogEvent): string =
                p[2] & ", " & tr("idx.cnt.dups") & " " & p[4] & ", " & tr("idx.cnt.failed") & " " & p[3] & " (" & ev.b & " " & tr("log.sec") & ")"
 
 
+proc showLogEvents(events: openArray[LogEvent]) =
+  ## Дописать события в журнал одной вставкой: после первой индексации или
+  ## удаления большой папки их могут быть тысячи.
+  var lines: seq[string] = @[]
+  for ev in events:
+    let line = formatLog(ev)
+    if len(line) > 0:
+      add(lines, line)
+  if len(lines) > 0:
+    appendLog(join(lines, "\n"))
+
+
+proc refreshStaleResults() =
+  ## Убрать из списка документы, которых после задачи в индексе больше нет
+  ## (удалена папка или файл, очищен индекс). Если пропал хотя бы один,
+  ## тот же запрос выполняется заново: так верны и список, и счётчики.
+  if state.searcher == nil or len(state.results) == 0:
+    return
+  var stale = false
+  for r in state.results:
+    if not isIndexed(state.searcher, r.path):
+      stale = true
+      break
+  if not stale:
+    return
+  let selectedPath = currentPath()
+  var req = state.request
+  req.first = 0
+  req.limit = max(req.limit, len(state.results))
+  let oc = runSearch(state.searcher, req)
+  cancelSnippets()
+  state.results = @[]
+  state.snippets = @[]
+  state.formsOnly = @[]
+  refined = @[]
+  state.selected = -1
+  appendOutcome(oc, 0)
+  state.haveMore = uint64(len(state.results)) < oc.stats.totalEstimated and
+                   len(oc.results) >= req.limit
+  # Открытый документ остаётся на экране, пока он есть в индексе.
+  if len(state.docPath) > 0 and not isIndexed(state.searcher, state.docPath):
+    state.docPath = ""
+    state.docHits = @[]
+    setDocInfo("")
+  renderResults(false)
+  if len(state.results) == 0:
+    setSummary(tr("res.none"))
+    showMessage(tr("res.nothing"))
+    showSuggestion("")
+  else:
+    setSummary(summaryText())
+    for i, r in state.results:
+      if r.path == selectedPath:
+        state.selected = i
+        break
+    selectRow(state.selected)
+    requestRefinedSnippets(0)
+  updateResultsInfo()
+  showCenter()
+
+
 proc onIndexFinished(s: IndexSnapshot) =
   ## Задача индексации закончилась: переоткрываем индекс и сообщаем итог.
   reapIndexThread()
   openSearcherNow()
   refreshIndexStats()
+  refreshStaleResults()
   var msg = tr("idx.finished")
   if s.phase == ipCancelled:
     msg = tr("idx.cancelled")
@@ -642,10 +709,9 @@ proc pollTick(data: gpointer): gboolean {.cdecl.} =
   if s.running or justFinished:
     refreshProgress(s)
     setTiles(s)
-  for ev in drainIndexLog():
-    let line = formatLog(ev)
-    if len(line) > 0:
-      appendLog(line)
+  let events = drainIndexLog()
+  add(logHistory, events)
+  showLogEvents(events)
   if justFinished:
     finishedRunId = s.runId
     setActivity(false, "", 0.0)
@@ -702,6 +768,7 @@ proc refreshAfterBuild*() =
   let snap = indexSnapshot()
   refreshProgress(snap)
   setTiles(snap)
+  showLogEvents(logHistory)     # новый журнал пуст: заполняем на новом языке
   updateResultsInfo()
   if len(state.results) > 0:
     renderResults(false)

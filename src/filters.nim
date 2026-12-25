@@ -8,9 +8,8 @@
 ##    loadBook (TextProcessing) -> ExtractResult
 ##      текст, «Автор — Название», язык, число слов, отпечатки дубликатов
 ##
-##  Библиотека не читает .doc и .rtf (UnsupportedFormatError), поэтому для
-##  них вызываются внешние программы antiword / catdoc / unrtf — это
-##  единственное, что осталось «своим».
+##  Свой разбор .doc и .rtf в TextProcessing справляется не со всеми старыми
+##  файлами, поэтому при неудаче пробуются antiword / catdoc / unrtf.
 ##
 ##  Модуль потокобезопасен: индексатор, загрузчик документа и поток
 ##  фрагментов вызывают extractCached параллельно; недавно прочитанные
@@ -74,10 +73,6 @@ proc readLegacyDoc(path, kind: string): string =
     result = cleanText(sanitizeUtf8(raw), BestClean)
 
 
-proc legacyToolName(kind: string): string =
-  if kind == "doc": "antiword / catdoc" else: "unrtf"
-
-
 # ============================================================================
 # Главная функция
 # ============================================================================
@@ -123,30 +118,29 @@ proc extractBook*(path: string): ExtractResult =
     var
       info: BookInfo
       err = ""
+    if loadBook(path, info, err, 0, int64(extractMaxBytes), BestClean):
+      return fromInfo(info)
     let kind = getFileType(path)
     if kind in ["doc", "rtf"]:
       let txt = readLegacyDoc(path, kind)
-      if len(txt) == 0:
-        result.error = "не удалось прочитать (" & legacyToolName(kind) & " не найдена или файл повреждён)"
-        # Для .rtf нужна только unrtf: наличие catdoc на это не влияет.
-        result.transient =
-          if kind == "doc": len(findExe("antiword")) == 0 and len(findExe("catdoc")) == 0
-          else: len(findExe("unrtf")) == 0
-        return
-      info = BookInfo(path: path, fileType: kind, text: txt, meta: readBookMeta(path))
-      info.lang = detectLanguage(txt)
-      info.stats = textStats(txt)
-      info.contentHash = contentHash(txt)
-      info.simHash = simHash64(txt)
-      return fromInfo(info)
-    if loadBook(path, info, err, 0, int64(extractMaxBytes), BestClean):
-      return fromInfo(info)
+      if len(txt) > 0:
+        info = BookInfo(path: path, fileType: kind, text: txt, meta: readBookMeta(path))
+        info.lang = detectLanguage(txt)
+        info.stats = textStats(txt)
+        info.contentHash = contentHash(txt)
+        info.simHash = simHash64(txt)
+        return fromInfo(info)
+      # Программы нет — повторим при следующем обновлении индекса.
+      result.transient =
+        if kind == "doc": len(findExe("antiword")) == 0 and len(findExe("catdoc")) == 0
+        else: len(findExe("unrtf")) == 0
     result.error = err
     if looksUnsupported(err):
       result.skip = true
     # Нет утилиты pdftotext/djvutxt или не хватило времени — повторим при
     # следующем обновлении, а не запомним как постоянную неудачу.
-    result.transient = "нужна утилита" in err or "не уложилась" in err
+    result.transient = result.transient or "нужна утилита" in err or
+                       "не уложилась" in err
   except CatchableError as e:
     result.error = "ошибка разбора: " & e.msg
   except Defect as e:

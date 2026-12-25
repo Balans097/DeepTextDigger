@@ -24,7 +24,7 @@ type
   QueryWords* = object
     ## Слова запроса в канонической форме.
     terms*:    seq[string]   ## обычные слова (совпадение по основе)
-    prefixes*: seq[string]   ## слова с маской «слов*» и последнее слово в неточном режиме
+    prefixes*: seq[string]   ## слова с маской «слов*»; в неточном режиме — все слова
     phrase*:   seq[string]   ## не пусто — режим «Точная фраза»: все слова по порядку
     near*:     seq[string]   ## не пусто — режим «Слова рядом»: все слова в одном окне
 
@@ -41,6 +41,7 @@ type
   Matcher* = object
     stem:     XapianStem
     exact:    HashSet[string]
+    stems:    HashSet[string]           ## основы слов: совпадение «в любой форме»
     prefixes: seq[string]
     cache:    Table[string, bool]
     snippetTerms: seq[string]
@@ -74,12 +75,13 @@ proc stripMarks*(s: string): string =
   result = multiReplace(s, ("\u0300", ""), ("\u0301", ""),
                         ("\u200B", ""), ("\uFEFF", ""))
 
-proc parseQueryWords*(raw: string, partialLast: bool = false,
+proc parseQueryWords*(raw: string, partial: bool = false,
                       exactPhrase: bool = false,
                       nearWords: bool = false): QueryWords =
   ## Слова запроса для подсветки (queryTerms из TextProcessing снимает
   ## операторы, кавычки, скобки, «+»/«-» и префиксы полей). Слова с «*» на
-  ## конце попадают в prefixes; при partialLast последнее слово — тоже.
+  ## конце попадают в prefixes; при partial каждое слово считается ещё и
+  ## началом (так же строит запрос docsWorker в режиме smFuzzy).
   result.terms = @[]
   result.prefixes = @[]
   result.phrase = @[]
@@ -103,9 +105,10 @@ proc parseQueryWords*(raw: string, partialLast: bool = false,
     else:
       for w in queryTerms(tok, skipFields):
         add(result.terms, w)
-  if partialLast and len(result.terms) > 0:
-    add(result.prefixes, result.terms[^1])
-    setLen(result.terms, len(result.terms) - 1)
+  if partial:
+    for w in result.terms:
+      if runeLen(w) >= 2:
+        add(result.prefixes, w)
 
 
 proc isEmpty*(q: QueryWords): bool =
@@ -127,6 +130,7 @@ proc newMatcher*(q: QueryWords, stemLang: string): Matcher =
   ## использоваться.
   result.stem = newStemSafe(stemLang)
   result.exact = initHashSet[string]()
+  result.stems = initHashSet[string]()
   result.cache = initTable[string, bool]()
   result.prefixes = q.prefixes
   result.snippetTerms = q.prefixes
@@ -151,18 +155,16 @@ proc newMatcher*(q: QueryWords, stemLang: string): Matcher =
   for w in q.terms:
     incl(result.exact, w)
     add(result.snippetTerms, w)
-    let s = normalizeForSearch($stemWord(result.stem, cstring(w)))
-    # Основа длиннее двух букв годится как начало словоформ («книг» → «книгами»);
-    # совсем короткую основу берём только целиком, иначе подсветится полтекста.
-    if runeLen(s) >= 3:
-      add(result.prefixes, s)
-      add(result.snippetTerms, s)
-    else:
-      incl(result.exact, s)
+    # Сравниваются основы целиком, как в индексе. Поиск по основе как по началу
+    # слова красил бы «алгоритмический» по запросу «алгоритм», хотя в режиме
+    # «Все слова» индекс такое слово не находит.
+    let s = stemOf(result, w)
+    incl(result.stems, s)
+    add(result.snippetTerms, s)
 
 
 proc isEmpty*(m: Matcher): bool =
-  len(m.exact) == 0 and len(m.prefixes) == 0 and len(m.phrase) == 0 and
+  len(m.exact) == 0 and len(m.stems) == 0 and len(m.prefixes) == 0 and len(m.phrase) == 0 and
     m.nearTotal == 0
 
 
@@ -176,6 +178,8 @@ proc matches(m: var Matcher, norm: string): bool =
       if startsWith(norm, p):
         hit = true
         break
+  if not hit and len(m.stems) > 0:
+    hit = stemOf(m, norm) in m.stems
   m.cache[norm] = hit
   result = hit
 

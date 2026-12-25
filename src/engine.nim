@@ -179,6 +179,16 @@ proc runSearch*(sw: SearchWorker, req: SearchRequest): SearchOutcome =
     result.error = e.msg
 
 
+proc isIndexed*(sw: SearchWorker, path: string): bool =
+  ## Есть ли файл в индексе на текущий момент. При ошибке чтения — true:
+  ## по сбою нельзя убирать результат из списка.
+  try:
+    discard reopen(sw)
+    result = termExists(sw, PREFIX_HASH & pathHash(path))
+  except CatchableError:
+    result = true
+
+
 proc fileDateText*(stamp: string): string =
   ## "20240131120000" -> "2024-01-31"; пустая или короткая строка — как есть.
   if len(stamp) >= 8:
@@ -207,8 +217,9 @@ proc parseDateInput*(s: string): string =
   ## задано. Понимает «2024», «2024-05-01», «20240501», а также неполные
   ## месяц и день («2024-5-1») и порядок «1.5.2024»: без дополнения нулями
   ## такой ввод давал бы другую дату.
-  var parts: seq[string] = @[]
-  var digits, cur = ""
+  var
+    parts: seq[string] = @[]
+    digits, cur = ""
   for ch in s & " ":
     if ch in {'0' .. '9'}:
       add(cur, ch)

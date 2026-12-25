@@ -15,7 +15,7 @@ type
     langRu, langEn
 
 
-const translations: array[236, tuple[key, ru, en: string]] = [
+const translations: array[238, tuple[key, ru, en: string]] = [
   ("app.title",
    "Deep Text Digger — поиск по книгам",
    "Deep Text Digger — book search"),
@@ -334,9 +334,15 @@ const translations: array[236, tuple[key, ru, en: string]] = [
   ("log.missingDir",
    "Папка недоступна:",
    "Folder unavailable:"),
+  ("log.added",
+   "Добавлено:",
+   "Added:"),
+  ("log.updated",
+   "Обновлено:",
+   "Updated:"),
   ("log.removed",
-   "Удалено из индекса (файлов больше нет):",
-   "Removed from the index (files are gone):"),
+   "Удалено:",
+   "Removed:"),
   ("log.scanDir",
    "Просмотрено:",
    "Scanned:"),
@@ -434,8 +440,8 @@ const translations: array[236, tuple[key, ru, en: string]] = [
    "Все слова",
    "All words"),
   ("mode.fuzzy",
-   "Неточный (по началу слова)",
-   "Fuzzy (word prefix)"),
+   "Начала слов (неточный)",
+   "Word beginnings (fuzzy)"),
   ("mode.index",
    "Индекс",
    "Index"),
@@ -476,8 +482,8 @@ const translations: array[236, tuple[key, ru, en: string]] = [
    "Результатов нет",
    "No results"),
   ("res.nothing",
-   "Ничего не найдено. Попробуйте другие слова, режим «Неточный» или снимите фильтры.",
-   "Nothing found. Try other words, the Fuzzy mode, or remove filters."),
+   "Ничего не найдено. Попробуйте другие слова, режим «Начала слов» или снимите фильтры.",
+   "Nothing found. Try other words, the Word beginnings mode, or remove filters."),
   ("set.apply",
    "Применить и сохранить",
    "Apply and save"),

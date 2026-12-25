@@ -18,7 +18,7 @@ const
   appName*    = "Deep Text Digger"
   appShort*   = "DTD"                  ## имя бинарника и значок в системе
   appDirName* = "DeepTextDigger"       ## имя папки в ~/.config и ~/.local/share
-  appVersion* = "2.0"
+  appVersion* = "2.0.1"
 
 
 # ============================================================================

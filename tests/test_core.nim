@@ -1,6 +1,6 @@
 ## Интеграционный тест ядра без GTK: индексация папки, поиск, фрагменты,
 ## подсветка, удаление пропавших файлов. Запуск: см. tests/run.sh
-import std/[os, strutils, times, tables]
+import std/[algorithm, os, strutils, times, tables]
 import zippy/ziparchives
 import docsWorker, engine, indexer, helpers, filters, highlight, settings
 
@@ -38,6 +38,13 @@ proc waitIdx() =
   while isIndexRunning():
     sleep(30)
   reapIndexThread()
+
+proc logged(events: seq[LogEvent], kind: LogKind): seq[string] =
+  ## Имена файлов из событий журнала данного вида (по алфавиту).
+  for ev in events:
+    if ev.kind == kind:
+      add(result, extractFilename(ev.a))
+  sort(result)
 
 var sets = defaultSettings()
 sets.dbPath = db
@@ -198,12 +205,16 @@ block dupSkip:
   let s2 = indexSnapshot()
   check("копия не проиндексирована: 7 из 8", s2.added == 7 and s2.duplicates >= 1)
 echo "== удаление пропавших =="
+discard drainIndexLog()
 removeFile(lib / "sub" / "b.txt")
 discard drainIndexLog()      # журнал предыдущих этапов нам больше не нужен
 check("старт", startIndexJob(IndexJob(kind: ikUpdate, dbPath: db, dirs: sets.dirs, opts: opts, removeMissing: true)))
 waitIdx()
 snap = indexSnapshot()
 check("removed = 1", snap.removed == 1)
+check("удалённый файл назван в журнале", logged(drainIndexLog(), lkRemoved) == @["b.txt"])
+check("isIndexed: удалённого нет, остальные есть",
+      not isIndexed(sw, lib / "sub" / "b.txt") and isIndexed(sw, lib / "c.md"))
 discard reopen(sw)
 req = defaultRequest()
 req.text = "кошек"
@@ -217,12 +228,17 @@ check("старт", startIndexJob(IndexJob(kind: ikUpdate, dbPath: db, dirs: set
 waitIdx()
 snap = indexSnapshot()
 check("updated = 1", snap.updated == 1)
+let updLog = drainIndexLog()
+check("изменённый файл назван в журнале",
+      logged(updLog, lkUpdated) == @["c.md"] and len(logged(updLog, lkAdded)) == 0)
 
 echo "== забыть папку =="
 check("старт", startIndexJob(IndexJob(kind: ikForget, dbPath: db, dirs: @[lib], opts: opts)))
 waitIdx()
 discard reopen(sw)
 check("индекс пуст", getDocCount(sw) == 0)
+check("все убранные с папкой файлы названы",
+      len(logged(drainIndexLog(), lkRemoved)) == 7 and indexSnapshot().removed == 7)
 
 echo "== повторное добавление забытой папки =="
 # Файлы на диске не менялись, но «забыть папку» обязана сбросить и пометки
@@ -231,6 +247,7 @@ check("старт", startIndexJob(IndexJob(kind: ikUpdate, dbPath: db, dirs: set
 waitIdx()
 snap = indexSnapshot()
 check("файлы вернулись в индекс: 7", snap.added == 7 and snap.skipped == 0)
+check("все добавленные файлы названы", len(logged(drainIndexLog(), lkAdded)) == 7)
 discard reopen(sw)
 check("в индексе 7 документов", getDocCount(sw) == 7)
 

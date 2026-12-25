@@ -8,7 +8,8 @@
 ##  Обмен между потоками — через глобальные переменные под одним замком
 ##  (idxLock) и атомарный флаг отмены. Структурированные события журнала
 ##  (LogEvent) переводятся в текст уже в интерфейсе, через i18n: поток
-##  индексации ничего не знает о языке.
+##  индексации ничего не знает о языке. Каждый добавленный, обновлённый и
+##  удалённый документ попадает в журнал отдельным событием с путём.
 ##
 ##  Алгоритм обновления (ikUpdate):
 ##    1. обойти папки и собрать список файлов нужных расширений;
@@ -69,7 +70,8 @@ type
     runId*:      int       ## растёт при каждом запуске — интерфейс замечает новую задачу
 
   LogKind* = enum
-    lkStart, lkScanDir, lkEmptyDir, lkMissingDir, lkFileFailed, lkRemoved,
+    lkStart, lkScanDir, lkEmptyDir, lkMissingDir, lkFileFailed,
+    lkAdded, lkUpdated, lkRemoved,     ## по одному событию на документ, a — путь
     lkSummary, lkCancelled, lkError, lkCleared, lkForgotten, lkDuplicate
 
   LogEvent* = object
@@ -103,8 +105,6 @@ template withIdx(body: untyped) =
 proc pushLog(ev: LogEvent) =
   withIdx:
     add(idxLog, ev)
-    if len(idxLog) > 5000:
-      idxLog = idxLog[1000 .. ^1]
 
 
 proc logEvent(kind: LogKind, a: string = "", b: string = "", n: int = 0) =
@@ -199,6 +199,13 @@ proc duplicateStillValid(w: IndexWorker, mark, sig: string): bool =
            getMetadata(w, "ch:" & pathHash(p[2])) == p[1]
 
 
+proc noteRemoved(path: string) =
+  ## Документ убран из индекса: увеличить счётчик и назвать файл в журнале.
+  withIdx:
+    inc(idxSnap.removed)
+  logEvent(lkRemoved, path)
+
+
 proc runIndexJob(job: IndexJob) =
   ## Тело задачи. Исключения здесь не ловятся — их превращает в ошибку
   ## indexThreadMain.
@@ -216,7 +223,7 @@ proc runIndexJob(job: IndexJob) =
     # Вложенная папка может оставаться в списке, когда убирают родительскую:
     # её документы и пометки (keep) не трогаются.
     var
-      n = 0
+      gone: seq[string] = @[]     ## пути убранных документов (для журнала)
       keep: seq[string] = @[]
     for d in job.keepDirs:
       if len(d) > 0:
@@ -255,11 +262,12 @@ proc runIndexJob(job: IndexJob) =
             deleteDocument(w.db, XapianDocId(id))
           except XapianError as xe:
             raise newException(IOError, $getDescription(xe))
-          inc(n)
+          add(gone, p)
     commitIndex(w)
-    logEvent(lkForgotten, "", "", n)
-    withIdx:
-      idxSnap.removed = n
+    # В журнал — только после commit: названное удалённым действительно удалено.
+    for p in gone:
+      noteRemoved(p)
+    logEvent(lkForgotten, "", "", len(gone))
     return
 
   if job.kind in {ikRebuild, ikClear}:
@@ -353,7 +361,8 @@ proc runIndexJob(job: IndexJob) =
             # может установить её позже.
             if not ex.transient:
               # Прежний текст изменившегося файла больше не соответствует ему.
-              discard deleteDocument(w, f)
+              if deleteDocument(w, f):
+                noteRemoved(f)
               setMetadata(w, "ch:" & pathHash(f), "")
               setMetadata(w, "sh:" & pathHash(f), "")
               setMetadata(w, key, "x:" & sig)
@@ -381,7 +390,8 @@ proc runIndexJob(job: IndexJob) =
             withIdx:
               inc(idxSnap.duplicates)
             if skipIt:
-              discard deleteDocument(w, f)
+              if deleteDocument(w, f):
+                noteRemoved(f)
               setMetadata(w, key, "d:" & sig & "|" &
                           getMetadata(w, "ch:" & pathHash(dupOf)) & "|" & dupOf)
               setMetadata(w, "ch:" & pathHash(f), "")
@@ -400,11 +410,13 @@ proc runIndexJob(job: IndexJob) =
           if job.dupMode == dmNear:
             addHash(nearIdx, len(nearPaths), ex.simHash)
             add(nearPaths, f)
+          let isNew = len(prev) == 0 or startsWith(prev, "x:") or startsWith(prev, "d:")
           withIdx:
-            if len(prev) == 0 or startsWith(prev, "x:") or startsWith(prev, "d:"):
+            if isNew:
               inc(idxSnap.added)
             else:
               inc(idxSnap.updated)
+          logEvent((if isNew: lkAdded else: lkUpdated), f)
           inc(sinceCommit)
           inc(bytesSinceCommit, int64(len(ex.text)))
           if sinceCommit >= commitEveryFiles or bytesSinceCommit >= int64(commitEveryBytes):
@@ -423,7 +435,6 @@ proc runIndexJob(job: IndexJob) =
   # ---- 4. удаление пропавших файлов ---------------------------------------
   if job.removeMissing and not cancelled and len(scanned) > 0:
     setPhase(ipCleaning)
-    var removedHere = 0
     let items = getIndexedPaths(w)
     try:
       for (id, path) in items:
@@ -440,13 +451,9 @@ proc runIndexJob(job: IndexJob) =
         setMetadata(w, "mf:" & pathHash(path), "")
         setMetadata(w, "ch:" & pathHash(path), "")
         setMetadata(w, "sh:" & pathHash(path), "")
-        inc(removedHere)
+        noteRemoved(path)
     except XapianError as xe:
       logEvent(lkError, $getDescription(xe))
-    if removedHere > 0:
-      logEvent(lkRemoved, "", "", removedHere)
-    withIdx:
-      idxSnap.removed = removedHere
 
   # ---- 5. завершение ------------------------------------------------------
   setPhase(ipCommitting)

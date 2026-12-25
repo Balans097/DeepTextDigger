@@ -1,5 +1,5 @@
 # Package
-version       = "2.0.0"
+version       = "2.0.1"
 author        = "Maria"
 description   = "Deep Text Digger — индексация и полнотекстовый поиск по большим собраниям книг"
 license       = "MIT"
