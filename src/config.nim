@@ -14,11 +14,11 @@
 # ============================================================================
 
 const
-  appId*      = "org.example.DeepTextDigger"
+  appId*      = "io.github.Balans097.DeepTextDigger"
   appName*    = "Deep Text Digger"
   appShort*   = "DTD"                  ## имя бинарника и значок в системе
   appDirName* = "DeepTextDigger"       ## имя папки в ~/.config и ~/.local/share
-  appVersion* = "2.0.1"
+  appVersion* = "2.0.2"
 
 
 # ============================================================================
@@ -44,8 +44,6 @@ const
 
 const
   auroraEnabled* = true
-  auroraAlpha*   = 0.22
-  auroraSpeed*   = 0.8
 
 
 # ============================================================================

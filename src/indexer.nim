@@ -342,19 +342,22 @@ proc runIndexJob(job: IndexJob) =
             sig  = $toUnix(info.lastWriteTime) & ":" & $info.size
             key  = "mf:" & pathHash(f)
             prev = getMetadata(w, key)
-          if prev == sig or prev == "x:" & sig or duplicateStillValid(w, prev, sig):
+          # Пометка «дубликат» не действует, если пропуск дубликатов выключили.
+          if prev == sig or prev == "x:" & sig or
+             (job.dupMode != dmOff and duplicateStillValid(w, prev, sig)):
             withIdx:
               inc(idxSnap.skipped)
             continue
           let ex = extractBook(f)
-          if ex.skip:
-            withIdx:
-              inc(idxSnap.skipped)
-            continue
           if not ex.ok:
+            # skip — читать в файле нечего; это не ошибка, но прежний текст
+            # изменившегося файла из индекса всё равно надо убрать.
             withIdx:
-              inc(idxSnap.failed)
-            if failedLogged < maxLoggedFailures:
+              if ex.skip:
+                inc(idxSnap.skipped)
+              else:
+                inc(idxSnap.failed)
+            if not ex.skip and failedLogged < maxLoggedFailures:
               inc(failedLogged)
               logEvent(lkFileFailed, f, ex.error)
             # Постоянные неудачи запоминаем; «нет программы» — нет: пользователь

@@ -10,8 +10,9 @@
 ##  выдачу, но не влияют на вес документов.
 ################################################################
 
-import std/[os, strutils]
+import std/[os, strutils, tables]
 import docsWorker, highlight
+from TextProcessing import wordSpans, normalizeForSearch
 from libXapian import XapianQuery, newQuery, newQueryValueRange, queryMatchAll
 
 
@@ -119,7 +120,7 @@ proc buildRequestQuery(sw: SearchWorker, req: SearchRequest): XapianQuery =
 proc stemmedQueryWords(sw: SearchWorker, req: SearchRequest): string =
   ## Основы слов запроса — по ним docsWorker выбирает фрагмент из сохранённого
   ## начала документа.
-  let q = parseQueryWords(req.text, req.mode == smFuzzy)
+  let q = parseQueryWords(stripMarks(req.text), req.mode == smFuzzy)
   var parts: seq[string] = @[]
   for w in q.terms:
     add(parts, stemWord(sw, w))
@@ -129,25 +130,30 @@ proc stemmedQueryWords(sw: SearchWorker, req: SearchRequest): string =
 
 
 proc spellingSuggestion(sw: SearchWorker, req: SearchRequest): string =
-  ## Исправление опечаток по словарю индекса: заменяются слова, для которых
-  ## Xapian предложил другое написание. "" — исправлять нечего.
-  var
-    changed = false
-    parts: seq[string] = @[]
+  ## Исправление опечаток по словарю индекса: в исходном запросе заменяются
+  ## только слова, для которых Xapian предложил другое написание; остальное
+  ## (маски «слов*», кавычки, знаки) остаётся. "" — исправлять нечего.
+  let text = stripMarks(req.text)
+  var fixes = initTable[string, string]()
   try:
-    for w in parseQueryWords(req.text).terms:
+    for w in parseQueryWords(text).terms:
       # Слово, которое есть в индексе, опечаткой не считается: иначе Xapian
       # предлагает вместо верного «мама» похожее, но более частое «мыла».
       let s = if termExists(sw, stemWord(sw, w)): "" else: getSpellingSuggestion(sw, w)
       if len(s) > 0 and s != w:
-        add(parts, s)
-        changed = true
-      else:
-        add(parts, w)
+        fixes[w] = s
   except CatchableError:
     return ""
-  if changed:
-    result = join(parts, " ")
+  if len(fixes) == 0:
+    return
+  var last = 0
+  for (a, b) in wordSpans(text):
+    let w = normalizeForSearch(substr(text, a, b - 1))
+    if w in fixes and not (b < len(text) and text[b] == '*'):
+      add(result, substr(text, last, a - 1))
+      add(result, fixes[w])
+      last = b
+  add(result, substr(text, last))
 
 
 # ============================================================================

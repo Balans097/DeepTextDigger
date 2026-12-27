@@ -349,7 +349,7 @@ proc resetColorScheme() =
 
 proc applyTheme(id: string) =
   ## Применить тему «на лету»: заново собрать CSS, обновить подсветку слов
-  ## в документе; фон «северное сияние» читает палитру сам, на каждом кадре.
+  ## в документе; фон «северное сияние» перерисовывает syncAurora.
   let pal = findTheme(id)
   activePalette = pal
   state.settings.theme = pal.id

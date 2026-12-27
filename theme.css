@@ -36,7 +36,7 @@ label, text, entry, button, modelbutton, menubar item, dropdown, checkbutton { c
 .status-hint { font-size: 13px; }
 
 menubar { background: transparent; }
-menubar item { border-radius: 2px; padding: 2px 10px; margin: 2px 0; min-height: 0; transition: all 220ms ease; }
+menubar item { border-radius: 2px; padding: 2px 10px; margin: 2px 0; min-height: 0; }
 menubar item:hover, menubar item:checked { background: {{menuHover}}; }
 popover > contents {
   background: {{surface}};
@@ -45,14 +45,14 @@ popover > contents {
   box-shadow: 0 14px 38px {{accent@20}};
   padding: 4px;
 }
-popover modelbutton { border-radius: 2px; padding: 6px 14px; transition: background 180ms ease; }
+popover modelbutton { border-radius: 2px; padding: 6px 14px; }
 popover modelbutton:hover { background: {{popHover}}; }
 popover separator { background: {{accent@18}}; }
 
 /* ---------- панель инструментов ---------- */
 .tool-btn {
   background: transparent; border: 1px solid transparent; border-radius: 2px;
-  box-shadow: none; padding: 3px 6px; min-height: 0; transition: all 200ms ease;
+  box-shadow: none; padding: 3px 6px; min-height: 0;
 }
 .tool-btn:hover { background: {{tint}}; border-color: {{accent@30}}; }
 .tool-btn:checked {
@@ -95,19 +95,19 @@ checkbutton check:checked { background-image: linear-gradient(135deg, {{accent2}
 .primary-btn {
   background-image: linear-gradient(135deg, {{selA}}, {{selB}});
   border: 1px solid {{accent@55}}; border-radius: 2px;
-  box-shadow: none; padding: 8px 14px; transition: all 200ms ease;
+  box-shadow: none; padding: 8px 14px;
 }
 .primary-btn label { font-weight: 700; }
 .primary-btn:hover { background-image: linear-gradient(135deg, {{selA}}, {{selB}}); }
 .nav-btn {
   background: transparent; border: 1px solid transparent; box-shadow: none;
-  border-radius: 2px; padding: 7px 12px; transition: all 220ms ease;
+  border-radius: 2px; padding: 7px 12px;
 }
 .nav-btn label { font-weight: 600; }
 .nav-btn:hover { background: {{tint}}; border-color: {{accent@25}}; }
 .chip-btn {
   background: {{surface@85}}; border: 1px solid {{accent@30}};
-  border-radius: 2px; box-shadow: none; padding: 3px 9px; min-height: 0; transition: all 180ms ease;
+  border-radius: 2px; box-shadow: none; padding: 3px 9px; min-height: 0;
 }
 .chip-btn:hover { background: {{tint}}; border-color: {{accent@55}}; }
 
@@ -127,7 +127,7 @@ checkbutton check:checked { background-image: linear-gradient(135deg, {{accent2}
 }
 .suggest-btn:hover { background: {{tint}}; }
 .results-list { background: transparent; }
-.results-list row { background: transparent; border-bottom: 1px solid {{accent@14}}; transition: background 160ms ease; }
+.results-list row { background: transparent; border-bottom: 1px solid {{accent@14}}; }
 .results-list row:hover { background: {{tint}}; }
 .results-list row:selected { background-image: linear-gradient(135deg, {{selA}}, {{selB}}); }
 .results-list row:selected label { color: {{fg}}; }
