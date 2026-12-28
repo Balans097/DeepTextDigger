@@ -11,12 +11,12 @@
 
 import std/os
 import docsWorker
-import libGTK4, uikit, i18n, appstate, engine, highlight, helpers, config, themes
+import libGTK4, uikit, i18n, appstate, engine, highlight, helpers, config, themes, pageview
 
 
 var
   titleLabel, pathLabel, metaLabel, hitLabel: GtkLabel
-  prevBtn, nextBtn: GtkWidget
+  prevBtn, nextBtn, pageBtn: GtkWidget
   textView:      GtkWidget
   buffer:        GtkTextBuffer
   hitTag, curTag: GtkTextTag
@@ -48,6 +48,10 @@ proc onCopyPath(b: GtkWidget, data: gpointer) {.cdecl.} =
   fire(hooks.copyPath)
 
 
+proc onOpenPage(b: GtkWidget, data: gpointer) {.cdecl.} =
+  fire(hooks.openAtPage)
+
+
 # ============================================================================
 # Страница документа
 # ============================================================================
@@ -74,6 +78,9 @@ proc buildViewerPage(): GtkWidget =
     folderB = iconButton("folder", "", tr("view.openFolder"), "chip-btn", 16)
     copyB   = iconButton("copy", "", tr("view.copyPath"), "chip-btn", 16)
   listen(openB, "clicked", cast[pointer](onOpenFile))
+  pageBtn = iconButton("open", tr("view.openPage"), tr("view.openPageTip"), "chip-btn", 16)
+  listen(pageBtn, "clicked", cast[pointer](onOpenPage))
+  gtk_widget_set_visible(pageBtn, FALSE)
   listen(folderB, "clicked", cast[pointer](onOpenFolder))
   listen(copyB, "clicked", cast[pointer](onCopyPath))
   let spacer = hbox(0)
@@ -83,7 +90,7 @@ proc buildViewerPage(): GtkWidget =
   listen(prevBtn, "clicked", cast[pointer](onPrev))
   listen(nextBtn, "clicked", cast[pointer](onNext))
   hitLabel = label("", "hit-label")
-  for w in [GtkWidget(openB), folderB, copyB, spacer, prevBtn, hitLabel, nextBtn]:
+  for w in [GtkWidget(openB), pageBtn, folderB, copyB, spacer, prevBtn, hitLabel, nextBtn]:
     gtk_box_append(actions, w)
   gtk_box_append(head, actions)
   gtk_box_append(panel, head)
@@ -223,6 +230,7 @@ proc showHeader*(r: SearchResult) =
   if len(r.lang) > 0 and r.lang != "und":
     lastMeta &= "  ·  " & r.lang
   gtk_label_set_text(metaLabel, cstring(lastMeta))
+  gtk_widget_set_visible(pageBtn, gbool(isPaged(r.path)))
 
 
 proc showLoading*() =
@@ -293,6 +301,7 @@ proc showDoc*(d: DocOut) =
   gtk_text_buffer_set_text(buffer, cstring(d.text), cint(len(d.text)))
   currentShown = false
   state.docHits = d.hits
+  state.docText = d.text
   state.docFormsOnly = d.formsOnly
   state.hitCursor = 0
   # Подсветка: итератор двигается вперёд от вхождения к вхождению, поэтому

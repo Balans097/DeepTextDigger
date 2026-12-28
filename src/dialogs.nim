@@ -2,6 +2,7 @@
 ##  dialogs.nim — справка и «О программе»
 ################################################################
 
+import std/strutils
 import libGTK4, uikit, i18n, appstate, config
 
 
@@ -84,3 +85,98 @@ proc showHelpDialog*() =
   var buttons = [cstring("OK"), nil]
   gtk_alert_dialog_set_buttons(dlg, addr(buttons[0]))
   gtk_alert_dialog_choose(dlg, state.window, nil, nil, nil)
+
+
+var
+  nameField, folderLabel, formatCheck: GtkWidget
+  nameWindow: GtkWindow
+  saveDone: proc(name, folder, format: string)
+  saveFolder: string        ## выбранная папка; запоминается до выхода
+
+
+proc showFolder() =
+  gtk_label_set_text(folderLabel, cstring(if len(saveFolder) > 0: saveFolder else: tr("q.noExport")))
+
+
+proc onFolderChosen(src: gpointer, res: pointer, data: gpointer) {.cdecl.} =
+  var err: GError = nil
+  let gf = gtk_file_dialog_select_folder_finish(src, res, addr(err))
+  g_object_unref(src)
+  if err != nil:
+    g_error_free(err)
+    return
+  if gf == nil:
+    return
+  let cp = g_file_get_path(gf)
+  if cp != nil:
+    saveFolder = $cp
+    g_free(cast[gpointer](cp))
+    showFolder()
+  g_object_unref(gf)
+
+
+proc onChooseFolder(b: GtkWidget, data: gpointer) {.cdecl.} =
+  let dlg = gtk_file_dialog_new()
+  gtk_file_dialog_set_title(dlg, cstring(tr("q.folder")))
+  gtk_file_dialog_select_folder(dlg, nameWindow, nil, cast[pointer](onFolderChosen), nil)
+
+
+proc onNoFolder(b: GtkWidget, data: gpointer) {.cdecl.} =
+  saveFolder = ""
+  showFolder()
+
+
+proc onSaveOk(b: GtkWidget, data: gpointer) {.cdecl.} =
+  let
+    name   = strip(entryText(nameField))
+    format = if toBool(gtk_check_button_get_active(formatCheck)): "html" else: "csv"
+  if len(name) == 0:
+    return
+  gtk_window_close(nameWindow)
+  if saveDone != nil:
+    saveDone(name, saveFolder, format)
+
+
+proc askSaveSearch*(initial: string, done: proc(name, folder, format: string)) =
+  ## Название поиска и, по желанию, папка для файла с результатами.
+  let
+    win    = gtk_window_new()
+    box    = vbox(8, "panel-inner")
+    row    = hbox(6)
+    choose = gtk_button_new_with_label(cstring(tr("q.choose")))
+    clear  = gtk_button_new_with_label(cstring(tr("q.noChoice")))
+    btn    = gtk_button_new_with_label(cstring(tr("dlg.ok")))
+  saveDone = done
+  nameWindow = win
+  nameField = entry()
+  folderLabel = label("")
+  formatCheck = gtk_check_button_new_with_label(cstring(tr("q.asHtml")))
+  setEntryText(nameField, initial)
+  gtk_entry_set_activates_default(nameField, TRUE)
+  gtk_label_set_ellipsize(folderLabel, PANGO_ELLIPSIZE_MIDDLE)
+  gtk_label_set_xalign(folderLabel, 0.0)
+  showFolder()
+  gtk_window_set_title(win, cstring(tr("menu.search.saved")))
+  gtk_window_set_transient_for(win, state.window)
+  gtk_window_set_modal(win, TRUE)
+  gtk_window_set_default_size(win, 460, -1)
+  margins(box, 14)
+  css(btn, "primary-btn")
+  listen(choose, "clicked", cast[pointer](onChooseFolder))
+  listen(clear, "clicked", cast[pointer](onNoFolder))
+  listen(btn, "clicked", cast[pointer](onSaveOk))
+  gtk_box_append(box, label(tr("q.name")))
+  gtk_box_append(box, nameField)
+  gtk_box_append(box, label(tr("q.folder")))
+  gtk_box_append(box, folderLabel)
+  gtk_box_append(row, choose)
+  gtk_box_append(row, clear)
+  gtk_box_append(box, row)
+  gtk_box_append(box, formatCheck)
+  gtk_box_append(box, btn)
+  gtk_window_set_child(win, box)
+  let k = gtk_event_controller_key_new()
+  discard connect(cast[GtkWidget](k), "key-pressed", cast[GCallback](onAboutKey), cast[gpointer](win))
+  gtk_widget_add_controller(win, cast[GtkEventController](k))
+  gtk_window_set_default_widget(win, btn)
+  gtk_window_present(win)

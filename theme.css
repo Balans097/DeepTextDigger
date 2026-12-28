@@ -225,6 +225,13 @@ window.about-window { background: {{bg}}; }
   padding: 16px 20px; box-shadow: 0 10px 30px {{accent@18}};
 }
 
+/* ---------- меню истории и сохранённых поисков ---------- */
+menubutton.query-menu > button {
+  background: {{surface@85}}; border: 1px solid {{accent@30}};
+  border-radius: 2px; box-shadow: none; padding: 3px 9px; min-height: 0; color: {{fg}};
+}
+menubutton.query-menu > button:hover { background: {{tint}}; border-color: {{accent@55}}; }
+
 /* ---------- контекстные меню ---------- */
 popover.menu modelbutton { min-height: 28px; }
 popover.menu check, popover.menu radio { border-color: {{accent}}; }

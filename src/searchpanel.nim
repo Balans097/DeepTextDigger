@@ -9,7 +9,7 @@
 
 import std/[os, strutils]
 import docsWorker
-import libGTK4, uikit, i18n, appstate, engine, config
+import libGTK4, uikit, i18n, appstate, engine, config, history, querymenus
 
 
 const
@@ -27,37 +27,17 @@ const
     (smSizeAsc,   "sort.sizeAsc"),
     (smAlphaAsc,  "sort.alphaAsc"),
     (smAlphaDesc, "sort.alphaDesc")]
-  typeGroups: array[4, tuple[key: string, exts, shown: seq[string]]] = [
-    ("type.books", @["fb2", "epub", "djvu", "djv", "pdf"], @["pdf", "djvu", "fb2", "epub"]),
-    ("type.docs",  @["doc", "docx", "odt", "rtf"],         @["doc", "docx", "odt", "rtf"]),
-    ("type.text",  @["txt", "md", "rst"],                  @["txt", "md", "rst"]),
-    ("type.web",   @["html", "htm", "xhtml", "xml", "json", "csv"], @["html", "htm", "xhtml", "xml"])]
-
-
   langDefs: array[9, tuple[code, name: string]] = [
     ("",   ""),                      # «любой» — подпись из i18n
     ("ru", "Русский"), ("en", "English"), ("de", "Deutsch"), ("fr", "Français"),
     ("es", "Español"), ("it", "Italiano"), ("pt", "Português"), ("uk", "Українська")]
 
 
-type
-  FormValues* = object
-    ## Снимок формы — чтобы пересборка интерфейса (смена языка) не стирала ввод.
-    text*:      string
-    modeIdx*:   int
-    sortIdx*:   int
-    groups*:    array[4, bool]
-    otherExts*: string
-    folderIdx*: int
-    langIdx*:   int
-    dateFrom*, dateTo*, sizeMin*, sizeMax*: string
-
-
 var
   queryEntry:   GtkEntry
   modeDrop:     GtkDropDown
   sortDrop:     GtkDropDown
-  groupChecks:  array[4, GtkCheckButton]
+  groupChecks:  array[5, GtkCheckButton]
   otherEntry:   GtkEntry
   folderDrop:   GtkDropDown
   langDrop:     GtkDropDown
@@ -135,6 +115,11 @@ proc buildSearchPanel*(): GtkWidget =
   gtk_box_append(queryRow, queryEntry)
   gtk_box_append(inner, queryRow)
   gtk_box_append(inner, goBtn)
+  refillQueryMenus()
+  let queryMenus = hbox(6)
+  gtk_box_append(queryMenus, queryButton("q.history", historyMenu))
+  gtk_box_append(queryMenus, queryButton("q.saved", savedMenu))
+  gtk_box_append(inner, queryMenus)
 
   modeDrop = dropdown(@[tr(modeDefs[0].key), tr(modeDefs[1].key), tr(modeDefs[2].key),
                         tr(modeDefs[3].key), tr(modeDefs[4].key)], 0)
@@ -210,34 +195,54 @@ proc buildSearchPanel*(): GtkWidget =
   updateSyntaxHint()
 
 
-proc readRequest*(): SearchRequest =
-  ## Условия формы -> SearchRequest (первая страница результатов).
-  result = defaultRequest()
-  result.text   = strip(entryText(queryEntry))
-  result.mode   = modeDefs[selectedIndex(modeDrop)].mode
-  result.sort   = sortDefs[selectedIndex(sortDrop)].sort
-  result.scheme = state.settings.scheme
-  result.limit  = state.settings.pageSize
+proc captureQuery*(): SavedQuery =
+  ## Всё содержимое формы.
+  if queryEntry == nil:
+    return
+  result.text = entryText(queryEntry)
+  result.mode = modeDefs[selectedIndex(modeDrop)].mode
+  result.sort = sortDefs[selectedIndex(sortDrop)].sort
   for i in 0 ..< len(typeGroups):
     if toBool(gtk_check_button_get_active(groupChecks[i])):
-      for e in typeGroups[i].exts:
-        add(result.exts, e)
-  for e in split(entryText(otherEntry), {',', ' ', ';'}):
-    let t = strip(e, chars = {'.', ' '})
-    if len(t) > 0:
-      add(result.exts, toLowerAscii(t))
+      add(result.groups, typeGroups[i].key)
+  result.otherExts = entryText(otherEntry)
   let fi = selectedIndex(folderDrop)
-  if fi > 0 and fi <= len(state.settings.dirs):
-    var p = state.settings.dirs[fi - 1]
-    if len(p) > 0:
-      if p[^1] notin {DirSep, AltSep}:
-        add(p, DirSep)
-      result.pathPrefix = p
-  result.lang       = langDefs[selectedIndex(langDrop)].code
-  result.dateAfter  = parseDateInput(entryText(dateFromEnt))
-  result.dateBefore = parseDateInput(entryText(dateToEnt))
-  result.minBytes   = parseSizeMb(entryText(sizeMinEnt))
-  result.maxBytes   = parseSizeMb(entryText(sizeMaxEnt))
+  if fi > 0 and fi <= len(shownFolders):
+    result.folder = shownFolders[fi - 1]
+  result.lang     = langDefs[selectedIndex(langDrop)].code
+  result.dateFrom = entryText(dateFromEnt)
+  result.dateTo   = entryText(dateToEnt)
+  result.sizeMin  = entryText(sizeMinEnt)
+  result.sizeMax  = entryText(sizeMaxEnt)
+
+
+proc applyQuery*(q: SavedQuery) =
+  setEntryText(queryEntry, q.text)
+  for i in 0 ..< len(modeDefs):
+    if modeDefs[i].mode == q.mode:
+      gtk_drop_down_set_selected(modeDrop, guint(i))
+  for i in 0 ..< len(sortDefs):
+    if sortDefs[i].sort == q.sort:
+      gtk_drop_down_set_selected(sortDrop, guint(i))
+  for i in 0 ..< len(typeGroups):
+    gtk_check_button_set_active(groupChecks[i], gbool(typeGroups[i].key in q.groups))
+  setEntryText(otherEntry, q.otherExts)
+  gtk_drop_down_set_selected(folderDrop, guint(find(shownFolders, q.folder) + 1))
+  var li = 0
+  for i in 0 ..< len(langDefs):
+    if langDefs[i].code == q.lang:
+      li = i
+  gtk_drop_down_set_selected(langDrop, guint(li))
+  setEntryText(dateFromEnt, q.dateFrom)
+  setEntryText(dateToEnt, q.dateTo)
+  setEntryText(sizeMinEnt, q.sizeMin)
+  setEntryText(sizeMaxEnt, q.sizeMax)
+  updateSyntaxHint()
+
+
+proc readRequest*(): SearchRequest =
+  ## Условия формы -> SearchRequest (первая страница результатов).
+  toRequest(captureQuery(), state.settings)
 
 
 proc hasAnyCondition*(r: SearchRequest): bool =
@@ -246,52 +251,10 @@ proc hasAnyCondition*(r: SearchRequest): bool =
     len(r.dateAfter) > 0 or len(r.dateBefore) > 0 or r.minBytes > 0 or r.maxBytes > 0
 
 
-proc captureForm*(): FormValues =
-  if queryEntry == nil:
-    return
-  result.text      = entryText(queryEntry)
-  result.modeIdx   = selectedIndex(modeDrop)
-  result.sortIdx   = selectedIndex(sortDrop)
-  for i in 0 ..< 4:
-    result.groups[i] = toBool(gtk_check_button_get_active(groupChecks[i]))
-  result.otherExts = entryText(otherEntry)
-  result.folderIdx = selectedIndex(folderDrop)
-  result.langIdx   = selectedIndex(langDrop)
-  result.dateFrom  = entryText(dateFromEnt)
-  result.dateTo    = entryText(dateToEnt)
-  result.sizeMin   = entryText(sizeMinEnt)
-  result.sizeMax   = entryText(sizeMaxEnt)
-
-
-proc applyForm*(f: FormValues) =
-  setEntryText(queryEntry, f.text)
-  gtk_drop_down_set_selected(modeDrop, guint(f.modeIdx))
-  gtk_drop_down_set_selected(sortDrop, guint(f.sortIdx))
-  for i in 0 ..< 4:
-    gtk_check_button_set_active(groupChecks[i], gbool(f.groups[i]))
-  setEntryText(otherEntry, f.otherExts)
-  gtk_drop_down_set_selected(folderDrop, guint(f.folderIdx))
-  gtk_drop_down_set_selected(langDrop, guint(f.langIdx))
-  setEntryText(dateFromEnt, f.dateFrom)
-  setEntryText(dateToEnt, f.dateTo)
-  setEntryText(sizeMinEnt, f.sizeMin)
-  setEntryText(sizeMaxEnt, f.sizeMax)
-  updateSyntaxHint()
-
-
 proc resetForm*() =
   ## Очистить все поля (режим и сортировка остаются).
-  var f = captureForm()
-  f.text = ""
-  f.groups = [false, false, false, false]
-  f.otherExts = ""
-  f.folderIdx = 0
-  f.langIdx = 0
-  f.dateFrom = ""
-  f.dateTo = ""
-  f.sizeMin = ""
-  f.sizeMax = ""
-  applyForm(f)
+  let q = captureQuery()
+  applyQuery(SavedQuery(mode: q.mode, sort: q.sort))
 
 
 proc focusQuery*() =

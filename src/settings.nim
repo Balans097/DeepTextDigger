@@ -45,17 +45,31 @@ type
     leftOpen*:      bool
     rightOpen*:     bool
     lastMode*:      int
+    pageViewer*:    string        ## своя команда «открыть на странице»; "" — сама
 
 
 const defaultBookExtensions* = @[
   "fb2", "epub", "pdf", "djvu", "djv", "docx", "odt", "doc", "rtf", "zip",
-  "txt", "md", "rst", "html", "htm", "xhtml", "xml", "json", "csv"]
+  "txt", "md", "rst", "html", "htm", "xhtml", "xml", "json", "csv",
+  "xls", "xlsx", "ods", "ppt", "pptx", "odp"]
+
+
+const
+  officeExtensions = ["xls", "xlsx", "ods", "ppt", "pptx", "odp"]
+  formatsRev = 2      ## растёт, когда в список по умолчанию добавляются форматы
 
 
 proc xdgDir(envName, fallbackRel: string): string =
   ## Каталог по спецификации XDG: переменная окружения или ~/<fallbackRel>.
   let v = getEnv(envName)
-  result = if len(v) > 0: v else: joinPath(getHomeDir(), fallbackRel)
+  if len(v) > 0:
+    return v
+  when defined(windows):
+    # Настройки — в %APPDATA%, индекс — в %LOCALAPPDATA%.
+    let win = getEnv(if envName == "XDG_CONFIG_HOME": "APPDATA" else: "LOCALAPPDATA")
+    if len(win) > 0:
+      return win
+  result = joinPath(getHomeDir(), fallbackRel)
 
 
 proc settingsFile*(): string =
@@ -140,8 +154,15 @@ proc loadSettings*(path: string = settingsFile()): Settings =
   result.leftOpen      = getBool(j{"leftOpen"}, d.leftOpen)
   result.rightOpen     = getBool(j{"rightOpen"}, d.rightOpen)
   result.lastMode      = clamp(getInt(j{"lastMode"}, d.lastMode), 0, 2)
+  result.pageViewer    = getStr(j{"pageViewer"}, d.pageViewer)
   if len(result.extensions) == 0:
     result.extensions = d.extensions
+  # Настройки прежней версии: табличные форматы и презентации добавляются один
+  # раз. Убранные пользователем позже не возвращаются.
+  if getInt(j{"formatsRev"}, 1) < formatsRev:
+    for e in officeExtensions:
+      if e notin result.extensions:
+        add(result.extensions, e)
 
 
 proc saveSettings*(s: Settings, path: string = settingsFile()): bool =
@@ -170,7 +191,9 @@ proc saveSettings*(s: Settings, path: string = settingsFile()): bool =
     "winHeight":     s.winHeight,
     "leftOpen":      s.leftOpen,
     "rightOpen":     s.rightOpen,
-    "lastMode":      s.lastMode}
+    "lastMode":      s.lastMode,
+    "pageViewer":    s.pageViewer,
+    "formatsRev":    formatsRev}
   # Сначала пишется временный файл, затем он переименовывается: сбой или
   # выключение питания посреди записи не оставит наполовину записанный файл
   # (а прочитать такой нельзя — настройки сбросились бы на значения по умолчанию).

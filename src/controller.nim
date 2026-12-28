@@ -15,7 +15,7 @@ import std/[os, strutils]
 import docsWorker
 import libGTK4, uikit, i18n, appstate, settings, engine, highlight, helpers, indexer, filters, statusbar
 import toast, searchpanel, resultspanel, viewer, indexpanel, settingspanel, logview
-import config
+import config, history, report, pageview, querymenus, dialogs
 
 
 var
@@ -212,6 +212,9 @@ proc doSearch() =
     showSuggestion("")
     setStatus(tr("res.error"))
     return
+  addHistory(store, captureQuery())
+  discard saveStore(store)
+  refillQueryMenus()
   appendOutcome(oc, 0)
   state.suggestion = oc.suggestion
   showSuggestion(oc.suggestion)
@@ -261,6 +264,109 @@ proc doResetForm() =
 
 
 # ============================================================================
+# История, сохранённые поиски, экспорт
+# ============================================================================
+
+proc storeChanged() =
+  if not saveStore(store):
+    showToast(tr("status.saveFailed"))
+  refillQueryMenus()
+
+
+proc runQuery(q: SavedQuery) =
+  setMode(mdSearch)
+  applyQuery(q)
+  if len(q.folder) > 0 and q.folder notin state.settings.dirs:
+    showToast(tr("q.noFolder"))
+  doSearch()
+
+
+proc doHistoryRun(idx: int) =
+  if idx >= 0 and idx < len(store.history):
+    runQuery(store.history[idx])
+
+
+proc doSavedRun(idx: int) =
+  if idx >= 0 and idx < len(store.saved):
+    runQuery(store.saved[idx])
+
+
+proc doSavedDelete(idx: int) =
+  if idx >= 0 and idx < len(store.saved):
+    delete(store.saved, idx)
+    storeChanged()
+
+
+proc doClearHistory() =
+  store.history = @[]
+  storeChanged()
+
+
+proc exportQuery(req: SearchRequest, path, format: string) =
+  ## Выполнить запрос и записать все его результаты в файл.
+  if state.searcher == nil and dirExists(state.settings.dbPath):
+    openSearcherNow()
+  if state.searcher == nil:
+    showToast(tr("exp.none"))
+    return
+  let oc = collectAll(state.searcher, req)
+  if len(oc.error) > 0:
+    showToast(oc.error)
+    return
+  try:
+    writeFile(path, render(format, oc.results, req.text))
+    showToast(tr("exp.done") & ": " & $len(oc.results) & " → " & path)
+  except IOError, OSError:
+    showToast(tr("exp.failed"))
+
+
+proc doSaveSearch() =
+  var q = captureQuery()
+  if not hasAnyCondition(toRequest(q, state.settings)):
+    showToast(tr("status.enterQuery"))
+    return
+  askSaveSearch(strip(q.text), proc(name, folder, format: string) =
+    q.name = name
+    putSaved(store, q)
+    storeChanged()
+    if len(folder) == 0:
+      showToast(tr("q.stored"))
+    else:
+      exportQuery(toRequest(q, state.settings), exportPath(folder, name, format), format))
+
+
+proc writeExport(path: string) =
+  let format = if toLowerAscii(splitFile(path).ext) in [".html", ".htm"]: "html" else: "csv"
+  exportQuery(state.request, path, format)
+
+
+proc doExport() =
+  if len(state.results) == 0:
+    showToast(tr("exp.none"))
+    return
+  let dlg = gtk_file_dialog_new()
+  gtk_file_dialog_set_title(dlg, cstring(tr("menu.file.export")))
+  gtk_file_dialog_set_initial_name(dlg, "dtd-results.csv")
+
+  proc onDone(src: gpointer, res: pointer, data: gpointer) {.cdecl.} =
+    var err: GError = nil
+    let gf = gtk_file_dialog_save_finish(src, res, addr(err))
+    g_object_unref(src)
+    if err != nil:
+      g_error_free(err)
+      return
+    if gf == nil:
+      return
+    let cp = g_file_get_path(gf)
+    if cp != nil:
+      writeExport($cp)
+      g_free(cast[gpointer](cp))
+    g_object_unref(gf)
+
+  gtk_file_dialog_save(dlg, state.window, nil, cast[pointer](onDone), nil)
+
+
+# ============================================================================
 # Выбор результата и просмотр
 # ============================================================================
 
@@ -273,6 +379,7 @@ proc selectResultImpl(idx: int) =
   updateResultsInfo()
   state.docPath = r.path
   state.docHits = @[]
+  state.docText = ""
   showHeader(r)
   showLoading()
   gtk_stack_set_visible_child_name(state.centerStack, "viewer")
@@ -328,6 +435,63 @@ proc doOpenFolder() =
   let p = currentPath()
   if len(p) > 0:
     launchPath(p, true)
+
+
+# В обёртке libGTK4 нет g_spawn_async. Без DO_NOT_REAP_CHILD GLib сама
+# дожидается процесса: «зомби» не остаётся.
+proc g_spawn_async(dir: cstring, argv, envp: cstringArray, flags: cint,
+                   setup, data, pid, error: pointer): gboolean {.importc, cdecl.}
+
+
+proc launchAtPage(res: PageResult) =
+  if res.page == 0:
+    showToast(tr("page.notFound"))
+    launchPath(res.path, false)
+    return
+  let cmd = viewerCommand(state.settings.pageViewer, res.path, res.page, res.findText)
+  if len(cmd) == 0:
+    showToast(tr("page.noViewer") & " " & $res.page)
+    launchPath(res.path, false)
+    return
+  let argv = allocCStringArray(cmd)
+  let ok = g_spawn_async(nil, argv, nil, cint(4), nil, nil, nil, nil)   # G_SPAWN_SEARCH_PATH
+  deallocCStringArray(argv)
+  if toBool(ok):
+    showToast(tr("page.opened") & " " & $res.page)
+  else:
+    showToast(tr("status.openFailed"))
+
+
+proc doOpenAtPage() =
+  let p = state.docPath
+  if len(p) == 0 or not isPaged(p):
+    return
+  var task = PageTask(path: p, stemLang: state.settings.stemLang, words: state.words)
+  if len(state.docHits) > 0 and state.hitCursor < len(state.docHits):
+    let
+      h = state.docHits[state.hitCursor]
+      a = min(h.bytePos, len(state.docText))
+      b = min(h.byteEnd, len(state.docText))
+    var
+      lo = max(0, a - 200)
+      hi = min(len(state.docText), b + 200)
+    # Не разрезать символ UTF-8.
+    while lo > 0 and (ord(state.docText[lo]) and 0xC0) == 0x80:
+      dec(lo)
+    while hi < len(state.docText) and (ord(state.docText[hi]) and 0xC0) == 0x80:
+      inc(hi)
+    task.before = substr(state.docText, lo, b - 1)
+    task.after = substr(state.docText, b, hi - 1)
+    task.ordinal = state.hitCursor
+    # Для поиска внутри просмотрщика — одно слово: фраза может быть разорвана
+    # переносом строки.
+    let parts = splitWhitespace(substr(state.docText, a, b - 1))
+    if len(parts) > 0:
+      task.findText = parts[0]
+  if requestPage(task):
+    showToast(tr("page.search"))
+  else:
+    showToast(tr("page.busy"))
 
 
 proc doCopyPath() =
@@ -693,6 +857,10 @@ proc pollTick(data: gpointer): gboolean {.cdecl.} =
         showDoc(d)
       else:
         showError(d.error)
+  # ---- страница для просмотрщика ----
+  let page = takePage()
+  if page.ready and page.res.path == state.docPath:
+    launchAtPage(page.res)
   # ---- индексация ----
   let s = indexSnapshot()
   if s.running:
@@ -749,6 +917,13 @@ proc wireHooks*() =
   hooks.openFile       = doOpenFile
   hooks.openFolder     = doOpenFolder
   hooks.copyPath       = doCopyPath
+  hooks.saveSearch     = doSaveSearch
+  hooks.clearHistory   = doClearHistory
+  hooks.exportResults  = doExport
+  hooks.openAtPage     = doOpenAtPage
+  hooks.historyRun     = doHistoryRun
+  hooks.savedRun       = doSavedRun
+  hooks.savedDelete    = doSavedDelete
   hooks.modeChanged    = proc(m: Mode) = setMode(m)
 
 

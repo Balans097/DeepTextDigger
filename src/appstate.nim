@@ -22,6 +22,8 @@ type
       indexClear*, indexStop*, applySettings*, applySuggestion*, hitPrev*,
       hitNext*, openFile*, openFolder*, copyPath*, nextResult*, prevResult*: proc()
     focusQuery*, focusResults*, focusViewer*: proc()
+    saveSearch*, clearHistory*, exportResults*, openAtPage*: proc()
+    historyRun*, savedRun*, savedDelete*: proc(idx: int)
     folderOpen*, folderCopy*: proc(idx: int)
     selectResult*: proc(idx: int)
     removeFolder*: proc(idx: int)
@@ -42,6 +44,7 @@ type
     words*:        QueryWords        ## слова запроса для подсветки
     selected*:     int               ## индекс выбранного результата, -1 — нет
     docPath*:      string            ## что сейчас в просмотрщике
+    docText*:      string            ## его показанный текст
     docHits*:      seq[Hit]
     docFormsOnly*: bool              ## docHits — не точная фраза, а другие формы
     hitCursor*:    int

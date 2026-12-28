@@ -7,7 +7,7 @@
 #     через глобальный nim.cfg (строки --path), как у вас и настроено;
 #   * пакеты nimble: zippy, htmlparser — скрипт поставит их сам, если их нет.
 # Во время работы желательны: poppler-utils (pdf), djvulibre (djvu),
-# antiword или catdoc (doc), unrtf (rtf). Для zip/epub/docx/odt ничего не нужно.
+# unrtf (rtf). Для doc, zip/epub/docx/odt ничего не нужно.
 cd "$(dirname "$0")" || exit 1
 
 fail() { echo "Ошибка: $*" >&2; exit 1; }

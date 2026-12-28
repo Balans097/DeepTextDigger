@@ -19,7 +19,7 @@
 
 
 import libGTK4, config, i18n, appstate, uikit, themes, aurora, toast, actions, controller, statusbar
-import searchpanel, resultspanel, viewer, indexpanel, settingspanel, logview
+import searchpanel, resultspanel, viewer, indexpanel, settingspanel, logview, history, querymenus
 
 
 
@@ -63,6 +63,7 @@ proc buildMenuModel(): GMenu =
     menuItem(m, tr("menu.file.openFile"), "app.openFile")
     menuItem(m, tr("menu.file.openFolder"), "app.openFolder")
     menuItem(m, tr("menu.file.copyPath"), "app.copyPath")
+    menuItem(m, tr("menu.file.export"), "app.export")
     section(m, proc(s: GMenu) =
       menuItem(s, tr("menu.file.quit"), "app.quit")))
   submenu(bar, tr("menu.view"), proc(m: GMenu) =
@@ -89,6 +90,9 @@ proc buildMenuModel(): GMenu =
       menuItem(s, tr("menu.search.focus"), "app.focusQuery")
       menuItem(s, tr("menu.search.run"), "app.searchNow")
       menuItem(s, tr("menu.search.reset"), "app.resetForm"))
+    section(m, proc(s: GMenu) =
+      g_menu_append_submenu(s, cstring(tr("menu.search.history")), cast[GMenuModel](historyMenu))
+      g_menu_append_submenu(s, cstring(tr("menu.search.saved")), cast[GMenuModel](savedMenu)))
     section(m, proc(s: GMenu) =
       menuItem(s, tr("menu.search.next"), "app.nextHit")
       menuItem(s, tr("menu.search.prev"), "app.prevHit")
@@ -306,12 +310,12 @@ proc rebuildUi() =
   ## Пересборка всего интерфейса на новом языке. Ввод в форме поиска,
   ## список результатов и открытый документ сохраняются.
   let
-    form = captureForm()
+    form = captureQuery()
     keepLeft = gtk_revealer_get_reveal_child(state.leftRevealer) != FALSE
     keepRight = gtk_revealer_get_reveal_child(state.rightRevealer) != FALSE
   gtk_window_set_title(state.window, cstring(tr("app.title")))
   gtk_window_set_child(state.window, buildContent(keepLeft, keepRight))
-  applyForm(form)
+  applyQuery(form)
   gtk_stack_set_visible_child_name(state.leftStack,
     cstring(case state.mode
             of mdSearch: "search"
@@ -389,6 +393,8 @@ proc onActivate(app: GtkApplication, d: gpointer) {.cdecl.} =
   if state.window != nil:
     gtk_window_present(state.window)
     return
+  store = loadStore()
+  refillQueryMenus()
   themeProvider = gtk_css_provider_new()
   gtk_style_context_add_provider_for_display(gdk_display_get_default(), themeProvider,
                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION)

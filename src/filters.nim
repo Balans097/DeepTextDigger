@@ -8,8 +8,9 @@
 ##    loadBook (TextProcessing) -> ExtractResult
 ##      текст, «Автор — Название», язык, число слов, отпечатки дубликатов
 ##
-##  Свой разбор .doc и .rtf в TextProcessing справляется не со всеми старыми
-##  файлами, поэтому при неудаче пробуются antiword / catdoc / unrtf.
+##  Word старше 6-й версии читает oldword.nim, редкие и вложенные .doc —
+##  oledoc.nim; для .rtf, с которым не
+##  справилась TextProcessing, пробуется unrtf.
 ##
 ##  Модуль потокобезопасен: индексатор, загрузчик документа и поток
 ##  фрагментов вызывают extractCached параллельно; недавно прочитанные
@@ -18,7 +19,7 @@
 
 import std/[os, osproc, strutils, tables, locks, times]
 import TextProcessing
-import config
+import config, oldword, oledoc, selftool
 
 
 type
@@ -42,33 +43,41 @@ type
 proc runLegacyTool(args: seq[string]): string =
   ## Запускает конвертер и возвращает его stdout. Пустая строка — неудача.
   ## Таймаут задаёт утилита timeout, если она есть в системе.
-  if len(findExe(args[0])) == 0:
-    return ""
-  let timeoutExe = findExe("timeout")
-  var full = args
-  if len(timeoutExe) > 0:
-    full = @["timeout", "--kill-after=5", $extractTimeoutSec] & args
-  try:
-    # stderr отбрасывается: его никто не читает, а переполненный канал
-    # остановил бы конвертер до истечения таймаута.
-    let (outp, code) = execCmdEx(quoteShellCommand(full) & " 2>/dev/null",
-                                 options = {poUsePath})
-    if code == 0:
-      result = outp
-  except CatchableError:
-    result = ""
-
-
-proc readLegacyDoc(path, kind: string): string =
-  ## .doc через antiword или catdoc, .rtf через unrtf. Результат очищается
-  ## функцией cleanText из TextProcessing.
-  var raw = ""
-  if kind == "doc":
-    raw = runLegacyTool(@["antiword", "-m", "UTF-8.txt", path])
-    if len(strip(raw)) == 0:
-      raw = runLegacyTool(@["catdoc", "-d", "utf-8", path])
+  when defined(dtdStatic):
+    result = runSelfTool(args[0], args[1 .. ^1], extractTimeoutSec)
   else:
-    raw = runLegacyTool(@["unrtf", "--text", "--quiet", path])
+    if len(findExe(args[0])) == 0:
+      return ""
+    let timeoutExe = findExe("timeout")
+    var full = args
+    if len(timeoutExe) > 0:
+      full = @["timeout", "--kill-after=5", $extractTimeoutSec] & args
+    try:
+      # stderr отбрасывается: его никто не читает, а переполненный канал
+      # остановил бы конвертер до истечения таймаута.
+      let (outp, code) = execCmdEx(quoteShellCommand(full) & " 2>/dev/null",
+                                   options = {poUsePath})
+      if code == 0:
+        result = outp
+    except CatchableError:
+      result = ""
+
+
+proc readFallback(path, kind: string): string =
+  ## То, что не взяла TextProcessing: Word старше 6-й версии, редкие и вложенные
+  ## .doc (свой разбор) и .rtf через unrtf. Результат очищается функцией cleanText из TextProcessing.
+  var raw = ""
+  try:
+    if kind == "rtf":
+      raw = runLegacyTool(@["unrtf", "--text", "--quiet", path])
+    elif toLowerAscii(splitFile(path).ext) == ".doc" and
+         getFileSize(path) <= extractMaxBytes:
+      let data = readFile(path)
+      raw = oldWordText(data)
+      if len(raw) == 0:
+        raw = oleDocText(data)
+  except CatchableError:
+    return ""
   if len(strip(raw)) > 0:
     result = cleanText(sanitizeUtf8(raw), BestClean)
 
@@ -121,19 +130,18 @@ proc extractBook*(path: string): ExtractResult =
     if loadBook(path, info, err, 0, int64(extractMaxBytes), BestClean):
       return fromInfo(info)
     let kind = getFileType(path)
-    if kind in ["doc", "rtf"]:
-      let txt = readLegacyDoc(path, kind)
-      if len(txt) > 0:
-        info = BookInfo(path: path, fileType: kind, text: txt, meta: readBookMeta(path))
-        info.lang = detectLanguage(txt)
-        info.stats = textStats(txt)
-        info.contentHash = contentHash(txt)
-        info.simHash = simHash64(txt)
-        return fromInfo(info)
-      # Программы нет — повторим при следующем обновлении индекса.
-      result.transient =
-        if kind == "doc": len(findExe("antiword")) == 0 and len(findExe("catdoc")) == 0
-        else: len(findExe("unrtf")) == 0
+    let txt = readFallback(path, kind)
+    if len(txt) > 0:
+      info = BookInfo(path: path, fileType: (if kind == "rtf": kind else: "doc"),
+                      text: txt, meta: readBookMeta(path))
+      info.lang = detectLanguage(txt)
+      info.stats = textStats(txt)
+      info.contentHash = contentHash(txt)
+      info.simHash = simHash64(txt)
+      return fromInfo(info)
+    # Программы нет — повторим при следующем обновлении индекса.
+    result.transient = not defined(dtdStatic) and kind == "rtf" and
+                       len(findExe("unrtf")) == 0
     result.error = err
     if looksUnsupported(err):
       result.skip = true

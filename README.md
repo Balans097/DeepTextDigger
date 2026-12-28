@@ -25,7 +25,7 @@
 
 ```
 sudo dnf install nim gtk4-devel xapian-core-devel pkgconf
-sudo dnf install poppler-utils djvulibre antiword unrtf     # по желанию (pdf, djvu; antiword/unrtf — запасные для doc, rtf)
+sudo dnf install poppler-utils djvulibre unrtf     # по желанию (pdf, djvu; unrtf — запасной для rtf)
 ./build.sh        # только сборка: даёт ./DTD
 ./install.sh      # сборка и установка в ~/.local (пункт меню, значок, команда DTD)
 ./install.sh --uninstall    # удалить программу (настройки и индекс остаются)
@@ -47,7 +47,7 @@ tests/run.sh      # тест ядра без GTK
   `wordSpans`, `normalizeForSearch` — слова запроса и подсветка (регистр, ё/е,
   ударения); `makeSnippet` и `highlightSpans` — фрагменты; `simHash64`,
   `SimHashIndex` — поиск почти-дубликатов; `fingerprintHex`, `pathHash`-ключи.
-  Для `.doc` (antiword/catdoc) и `.rtf` (unrtf) есть запасной путь, если свой разбор не справился:
+  `.doc` читается без внешних программ (Word для DOS, Windows 1–2003, Mac 4–5); для `.rtf` есть запасной путь через unrtf, если свой разбор не справился:
   библиотека их не читает.
 * **docsWorker / libXapian** — индекс и поиск Xapian (стемминг, BM25 и др.).
 * **Индексация** идёт в фоновом потоке, инкрементально: неизменённые файлы
@@ -124,6 +124,25 @@ Esc — к запросу; ↓ в строке запроса — в списо�
 Ctrl+L — к запросу. Правая кнопка (или Menu, Shift+F10) — контекстное меню списка
 результатов, текста документа, строки запроса и списка папок индекса. Alt + подчёркнутая
 буква открывает меню.
+
+
+## 2.1.2
+
+- antiword и catdoc больше не нужны и не вызываются: Word для DOS, Word 1–2 для Windows и Word 4–5 для Mac читает свой модуль oldword.nim.
+
+
+## 2.1.1
+
+- В окне сохранения поиска можно выбрать папку: найденное запишется туда в CSV или HTML под названием поиска (существующие файлы не затираются).
+
+
+## 2.1.0
+
+- Форматы xls, xlsx, ods, ppt, pptx, odp; в прежние настройки добавляются сами (один раз). Чтобы проиндексировать такие файлы, нажмите F5.
+- История запросов (последние 30) и сохранённые поиски: кнопки под «Найти» и меню «Поиск»; Ctrl+S — сохранить. Хранятся в `~/.config/DeepTextDigger/searches.json`.
+- Экспорт всех результатов (до 10000) в CSV или HTML: меню «Файл».
+- Поиск из командной строки: `DTD --help`.
+- PDF и DjVu открываются на странице с текущим вхождением (кнопка «На странице», Ctrl+G): evince, papers, okular, zathura, atril, xreader, djview. Свою команду можно задать в settings.json: `"pageViewer": "okular -p {page} --find {word} {file}"`.
 
 
 ## 2.0.2

@@ -54,6 +54,27 @@ proc onFolderRemove(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} =
     hooks.removeFolder(int(g_variant_get_int32(p)))
 
 
+proc onSaveSearch(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} = fire(hooks.saveSearch)
+proc onClearHistory(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} = fire(hooks.clearHistory)
+proc onExport(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} = fire(hooks.exportResults)
+proc onOpenAtPage(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} = fire(hooks.openAtPage)
+
+
+proc onHistoryRun(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} =
+  if hooks.historyRun != nil and p != nil:
+    hooks.historyRun(int(g_variant_get_int32(p)))
+
+
+proc onSavedRun(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} =
+  if hooks.savedRun != nil and p != nil:
+    hooks.savedRun(int(g_variant_get_int32(p)))
+
+
+proc onSavedDelete(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} =
+  if hooks.savedDelete != nil and p != nil:
+    hooks.savedDelete(int(g_variant_get_int32(p)))
+
+
 proc onToggleLeft(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} =
   ## Панель открывается/закрывается через свою кнопку ☰ — так кнопка и
   ## панель никогда не расходятся.
@@ -114,7 +135,11 @@ proc onAbout(a: GSimpleAction, p: GVariant, d: gpointer) {.cdecl.} =
 type ActionDef = tuple[name: string, callback: GCallback]
 
 const
-  actionDefs: array[26, ActionDef] = [
+  actionDefs: array[30, ActionDef] = [
+    ("saveSearch",    cast[GCallback](onSaveSearch)),
+    ("historyClear",  cast[GCallback](onClearHistory)),
+    ("export",        cast[GCallback](onExport)),
+    ("openAtPage",    cast[GCallback](onOpenAtPage)),
     ("addFolder",     cast[GCallback](onAddFolder)),
     ("indexUpdate",   cast[GCallback](onUpdate)),
     ("indexRebuild",  cast[GCallback](onRebuild)),
@@ -142,14 +167,19 @@ const
     ("docs",          cast[GCallback](onDocs)),
     ("about",         cast[GCallback](onAbout))]
 
-  paramActionDefs: array[3, ActionDef] = [
+  paramActionDefs: array[6, ActionDef] = [
+    ("historyRun",    cast[GCallback](onHistoryRun)),
+    ("savedRun",      cast[GCallback](onSavedRun)),
+    ("savedDelete",   cast[GCallback](onSavedDelete)),
     ("folderOpen",    cast[GCallback](onFolderOpen)),
     ("folderCopy",    cast[GCallback](onFolderCopy)),
     ("folderRemove",  cast[GCallback](onFolderRemove))]
 
 type AccelDef = tuple[action, keys: string]   ## несколько сочетаний — через пробел
 
-const accelDefs: array[22, AccelDef] = [
+const accelDefs: array[24, AccelDef] = [
+  ("app.saveSearch",    "<Control>s"),
+  ("app.openAtPage",    "<Control>g"),
   ("app.focusQuery",    "<Control>f <Control>l"),
   ("app.focusResults",  "F6"),
   ("app.focusViewer",   "<Shift>F6"),

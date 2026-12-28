@@ -15,16 +15,27 @@
 
 
 
-import src/[i18n, settings, appstate, gui]
+import std/os
+import src/[i18n, settings, appstate, gui, cli, selftool]
+
+when defined(windows):
+  import src/wincon
 
 
 proc main() =
+  when defined(dtdStatic):
+    dispatchSelfTool()   # режим встроенного конвертера: не возвращается
   state.settings = loadSettings()
   # Язык выбирается один раз до создания виджетов: к первому tr() он уже известен.
   case state.settings.uiLang
   of "ru": setLanguage(langRu)
   of "en": setLanguage(langEn)
   else: setLanguage(detectSystemLocale())
+  # С аргументами — поиск в командной строке, без окна.
+  if paramCount() > 0:
+    when defined(windows):
+      attachParentConsole()
+    quit(runCli(commandLineParams(), state.settings))
   quit(runApp())
 
 
