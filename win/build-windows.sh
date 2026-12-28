@@ -36,6 +36,11 @@ STRIP="${STRIP:-$HOST-strip}"
 WINDRES="${WINDRES:-$HOST-windres}"
 PKGCONF="${PKGCONF:-$HOST-pkg-config}"
 JOBS="${JOBS:-$(nproc)}"
+# Тип машины сборки. Ключ --build вместе с --host заставляет configure считать
+# сборку кросс-компиляцией. Без него на системе, где .exe запускаются через
+# Wine (binfmt_misc), configure решает «cross compiling... no», собирает свои
+# вспомогательные программы компилятором MinGW и не может их найти.
+BUILDSYS="${BUILDSYS:-$(gcc -dumpmachine)}"
 PREFIX="$B/static"          # сюда ставятся статические библиотеки
 SRC="$B/src"
 OBJ="$B/obj"
@@ -54,7 +59,7 @@ if [ "${1:-}" = "--deps" ]; then
     mingw64-adwaita-icon-theme mingw64-hicolor-icon-theme
 fi
 
-for tool in nim git patch cmake make autoreconf perl tclsh bsdtar zip \
+for tool in gcc nim git patch cmake make autoreconf perl tclsh bsdtar zip \
             glib-compile-schemas "$CC" "$CXX" "$OBJCOPY" "$WINDRES" "$PKGCONF"; do
   command -v "$tool" >/dev/null || fail "не найдено: $tool (запустите $0 --deps)"
 done
@@ -92,9 +97,17 @@ if [ ! -f "$PREFIX/lib/libxapian.a" ]; then
       [ -f preautoreconf ] && perl preautoreconf
       autoreconf --install --force )
   fi
+  rm -rf "$OBJ/xapian"        # остатки прерванной настройки
   mkdir -p "$OBJ/xapian"
+  # ICU (разбиение CJK на слова) отключаем: иначе libxapian.a потребует ещё
+  # и библиотек ICU. configure ключа для этого не имеет, поэтому прячем
+  # icu-uc от pkg-config.
+  printf '#!/bin/sh\ncase "$*" in *icu-uc*) exit 1 ;; esac\nexec "%s" "$@"\n' \
+    "$(command -v "$PKGCONF")" > "$B/tools/pkg-config-xapian"
+  chmod +x "$B/tools/pkg-config-xapian"
   ( cd "$OBJ/xapian"
-    "$core/configure" --host="$HOST" --prefix="$PREFIX" \
+    "$core/configure" --build="$BUILDSYS" --host="$HOST" --prefix="$PREFIX" \
+      CC_FOR_BUILD=gcc PKG_CONFIG="$B/tools/pkg-config-xapian" \
       --disable-shared --enable-static --disable-documentation \
       --disable-backend-remote --enable-maintainer-mode --disable-werror \
       CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" \
@@ -107,10 +120,11 @@ fi
 if [ ! -f "$PREFIX/lib/libdjvulibre.a" ]; then
   say "DjVuLibre"
   unpack djvu 'djvulibre*.zip'
+  rm -rf "$OBJ/djvu"
   mkdir -p "$OBJ/djvu"
   ( cd "$OBJ/djvu"
     [ -f "$SRC/djvu/configure" ] || ( cd "$SRC/djvu" && NOCONFIGURE=1 ./autogen.sh )
-    bash "$SRC/djvu/configure" --host="$HOST" --prefix="$PREFIX" \
+    bash "$SRC/djvu/configure" --build="$BUILDSYS" --host="$HOST" --prefix="$PREFIX" \
       --disable-shared --enable-static --disable-desktopfiles --disable-xmltools \
       --without-jpeg --without-tiff \
       CC="$CC" CXX="$CXX" AR="$AR" RANLIB="$RANLIB" \
@@ -177,7 +191,7 @@ done
 # unrtf: все объекты склеиваются в один, наружу виден только dtd_unrtf_main —
 # так его внутренние имена не столкнутся с чужими.
 ( cd "$T/unrtf"
-  bash "$SRC/unrtf/configure" --host="$HOST" CC="$CC" LIBS=-liconv \
+  bash "$SRC/unrtf/configure" --build="$BUILDSYS" --host="$HOST" CC="$CC" LIBS=-liconv \
     CPPFLAGS="-I$SYSROOT/include" LDFLAGS="-L$SYSROOT/lib" >configure.log
   names="$(sed -e ':a;/\\$/{N;s/\\\n//;ba}' "$SRC/unrtf/src/Makefile.am" |
            sed -n 's/^unrtf_SOURCES *=//p' | tr ' \t' '\n\n' | grep '\.c$' |
